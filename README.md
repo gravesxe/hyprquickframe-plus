@@ -1,4 +1,4 @@
-# HyprQuickFrame+
+# HyprQuickFrame-Plus
 
 An enhanced fork of HyprQuickFrame with **multi-monitor support, Google Lens integration, OCR, and combo actions**.
 Built with **Quickshell**, featuring a modern overlay UI with shader-based dimming, bouncy animations, and intelligent window snapping.
@@ -128,7 +128,7 @@ yay -S hyprquickframe-git
 1. Clone Repository
 
 ```bash
-git clone https://github.com/gravesxe/hyprquickframe+ ~/.config/quickshell/HyprQuickFrame
+git clone https://github.com/gravesxe/hyprquickframe-plus ~/.config/quickshell/HyprQuickFrame
 ```
 
 2. Basic Test
@@ -148,7 +148,7 @@ This project includes a `flake.nix` for easy installation.
 **Run directly:**
 
 ```bash
-nix run github:gravesxe/hyprquickframe+
+nix run github:gravesxe/hyprquickframe-plus
 ```
 
 **Install in configuration:**
