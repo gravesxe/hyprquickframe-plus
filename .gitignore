@@ -1,0 +1,16 @@
+# Claude Code local configuration and workspace
+.claude/
+.claude/*
+CLAUDE.md
+
+# NixOS/Flake
+result
+result-*
+.dirlocals
+
+# Temporary files
+*.tmp
+*.swp
+*.swo
+*~
+.DS_Store
