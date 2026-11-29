@@ -4,16 +4,127 @@ Rectangle {
     id: root
 
     property var modes: []
+    // One-shot capture buttons, rendered as a compact icon group after `actionsAfter`.
+    property var actions: []
+    property string actionsAfter: "window"
     property string mode: "region"
     property bool tempActive: false
     property bool editActive: false
+    property bool shareActive: false
+    property bool lensActive: false
+    property bool ocrActive: false
     property var theme: null
     property real tabItemSize: 100
-    property real targetMenuWidth: (modes.length - (editActive ? 1 : 0) - (tempActive ? 1 : 0)) * tabItemSize + 8
+    property real actionItemSize: 44
+    property real actionDividerSize: 20
+    // Keep in sync with root.targetMenuWidth in shell.qml.
+    readonly property real actionsWidth: actions.length > 0 ? actions.length * actionItemSize + actionDividerSize : 0
+    property real targetMenuWidth: (modes.length - (editActive ? 1 : 0) - (tempActive ? 1 : 0) - (shareActive ? 1 : 0) - (lensActive ? 1 : 0) - (ocrActive ? 1 : 0)) * tabItemSize + actionsWidth + 8
+    readonly property var tabInfo: ({
+        "region": {
+            "icon": "󰒉",
+            "label": "Region",
+            "hint": "Select a region",
+            "key": "R",
+            "desc": "Drag to select an area. You can drag across monitors."
+        },
+        "window": {
+            "icon": "󱂬",
+            "label": "Window",
+            "hint": "Select a window",
+            "key": "W",
+            "desc": "Hover a window and click to capture just that window."
+        },
+        "edit": {
+            "icon": "󰏫",
+            "label": "Edit",
+            "hint": "Annotate after capture",
+            "key": "E",
+            "desc": "Open each capture in your editor before it is saved or copied."
+        },
+        "temp": {
+            "icon": "󰅇",
+            "label": "Temp",
+            "hint": "Copy only, don't save",
+            "key": "T",
+            "desc": "Copy to the clipboard only. Nothing is kept in ~/Pictures."
+        },
+        "share": {
+            "icon": "󰒗",
+            "label": "Share",
+            "hint": "Send to phone (KDE Connect)",
+            "key": "K",
+            "desc": "Send each capture to your phone with KDE Connect."
+        },
+        "lens": {
+            "icon": "󰥷",
+            "label": "Lens",
+            "hint": "Search with Google Lens",
+            "key": "L",
+            "desc": "Open Google Lens in your browser with the capture on the clipboard. Press Ctrl+V there to search."
+        },
+        "ocr": {
+            "icon": "\u{F113D}",
+            "label": "Text",
+            "hint": "Extract text (OCR) to clipboard",
+            "key": "O",
+            "desc": "Copy the text in the capture to the clipboard, read by a local vision model."
+        }
+    })
+    readonly property var actionInfo: ({
+        "screen": {
+            "icon": "󰹑",
+            "hint": "This screen",
+            "key": "S",
+            "desc": "Capture the whole monitor this bar is on."
+        },
+        "allCombined": {
+            "icon": "󰍺",
+            "hint": "All monitors, combined",
+            "key": "A",
+            "desc": "Capture every monitor as one image, laid out like your desktop. Space between monitors comes out empty."
+        },
+        "allSeparate": {
+            "icon": "󰋹",
+            "hint": "All monitors, separate",
+            "key": "Shift+A",
+            "desc": "Capture every monitor at the same moment, one image each. Clipboard, Lens and OCR use the focused monitor."
+        }
+    })
 
     signal modeSelected(string mode)
     signal tempToggled()
     signal editToggled()
+    signal shareToggled()
+    signal lensToggled()
+    signal ocrToggled()
+    signal actionTriggered(string action)
+
+    function isToggle(m) {
+        return m === "edit" || m === "temp" || m === "share" || m === "lens" || m === "ocr";
+    }
+
+    function isCollapsed(m) {
+        return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive);
+    }
+
+    // Centre of a tab in the settled (target) layout, relative to the bar's left edge.
+    function tabCenterX(name) {
+        let x = 4;
+        for (let i = 0; i < modes.length; i++) {
+            const m = modes[i];
+            if (m === name)
+                return x + tabItemSize / 2;
+
+            if (!isCollapsed(m))
+                x += tabItemSize;
+
+            if (m === actionsAfter)
+                x += actionsWidth;
+
+        }
+        return x;
+    }
 
     height: 50
     width: targetMenuWidth
@@ -21,6 +132,87 @@ Rectangle {
     color: theme ? theme.barBackground : "transparent"
     border.color: theme ? theme.barBorder : "transparent"
     border.width: 1
+
+    // Inline components don't share the file's id scope, so the bar is passed in as `bar`.
+    component TabItem: Item {
+        id: tabItem
+
+        required property string modelData
+        required property var bar
+        readonly property var theme: bar.theme
+        readonly property var info: bar.tabInfo[modelData] || {
+            "icon": "",
+            "label": modelData,
+            "hint": "",
+            "key": ""
+        }
+        property bool collapsed: bar.isCollapsed(modelData)
+
+        width: collapsed ? 0 : bar.tabItemSize
+        height: bar.height - 8
+        visible: width > 0
+
+        MouseArea {
+            id: tabMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onPressed: tabTip.dismiss()
+            onClicked: {
+                if (tabItem.modelData === "temp")
+                    tabItem.bar.tempToggled();
+                else if (tabItem.modelData === "edit")
+                    tabItem.bar.editToggled();
+                else if (tabItem.modelData === "share")
+                    tabItem.bar.shareToggled();
+                else if (tabItem.modelData === "lens")
+                    tabItem.bar.lensToggled();
+                else if (tabItem.modelData === "ocr")
+                    tabItem.bar.ocrToggled();
+                else
+                    tabItem.bar.modeSelected(tabItem.modelData);
+            }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: tabItem.info.icon + "  " + tabItem.info.label
+            color: tabItem.bar.isToggle(tabItem.modelData) ? (tabItem.theme ? tabItem.theme.barText : "white") : (tabItem.bar.mode === tabItem.modelData ? (tabItem.theme ? tabItem.theme.accentText : "black") : (tabItem.theme ? tabItem.theme.barText : "white"))
+            font.weight: tabItem.bar.isToggle(tabItem.modelData) ? Font.Medium : (tabItem.bar.mode === tabItem.modelData ? Font.Bold : Font.Medium)
+            font.pixelSize: 15
+            opacity: tabItem.collapsed ? 0 : 1
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 150
+                }
+
+            }
+
+        }
+
+        // Name + key after 1s, description after 2s (same tooltip as the icon buttons)
+        HoverTip {
+            id: tabTip
+
+            theme: tabItem.theme
+            title: tabItem.info.hint
+            description: tabItem.info.desc || ""
+            key: tabItem.info.key
+            hovering: tabMouse.containsMouse && !tabMouse.pressed && !tabItem.collapsed && tabItem.info.hint !== ""
+        }
+
+        Behavior on width {
+            SpringAnimation {
+                spring: 4
+                damping: 0.25
+                mass: 1
+            }
+
+        }
+
+    }
 
     Rectangle {
         id: highlight
@@ -30,15 +222,7 @@ Rectangle {
         y: 4
         radius: height / 2
         color: theme ? theme.accent : "transparent"
-        x: 4 + (root.modes.slice(0, root.modes.indexOf(root.mode)).filter((m) => {
-            if (m === "edit")
-                return !root.editActive;
-
-            if (m === "temp")
-                return !root.tempActive;
-
-            return true;
-        }).length * root.tabItemSize)
+        x: root.tabCenterX(root.mode) - root.tabItemSize / 2
 
         Behavior on x {
             SpringAnimation {
@@ -56,73 +240,124 @@ Rectangle {
         anchors.margins: 4
 
         Repeater {
-            model: root.modes
+            model: root.modes.slice(0, root.modes.indexOf(root.actionsAfter) + 1)
+
+            delegate: TabItem {
+                bar: root
+            }
+
+        }
+
+        Row {
+            id: actionGroup
+
+            visible: root.actions.length > 0
+            height: root.height - 8
 
             Item {
-                id: tabItem
+                width: root.actionDividerSize
+                height: parent.height
 
-                property bool isTemp: modelData === "temp"
-                property bool isEdit: modelData === "edit"
-                property bool collapsed: (isTemp && root.tempActive) || (isEdit && root.editActive)
-
-                width: collapsed ? 0 : root.tabItemSize
-                height: root.height - 8
-                visible: width > 0
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (modelData === "temp")
-                            root.tempToggled();
-                        else if (modelData === "edit")
-                            root.editToggled();
-                        else
-                            root.modeSelected(modelData);
-                    }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 1
+                    height: parent.height - 20
+                    color: theme ? theme.barBorder : "transparent"
                 }
 
-                Text {
-                    anchors.centerIn: parent
-                    text: {
-                        const icons = {
-                            "region": "󰒉",
-                            "window": "󱂬",
-                            "temp": "󰅇",
-                            "edit": "󰏫"
-                        };
-                        const labels = {
-                            "region": "Region",
-                            "window": "Window",
-                            "temp": "Temp",
-                            "edit": "Edit"
-                        };
-                        return icons[modelData] + "  " + labels[modelData];
-                    }
-                    color: (modelData === "temp" || modelData === "edit") ? (theme ? theme.barText : "white") : (root.mode === modelData ? (theme ? theme.accentText : "black") : (theme ? theme.barText : "white"))
-                    font.weight: (modelData === "temp" || modelData === "edit") ? Font.Medium : (root.mode === modelData ? Font.Bold : Font.Medium)
-                    font.pixelSize: 15
-                    opacity: tabItem.collapsed ? 0 : 1
+            }
 
-                    Behavior on opacity {
-                        NumberAnimation {
-                            duration: 150
+            Repeater {
+                model: root.actions
+
+                delegate: Item {
+                    id: actionItem
+
+                    required property string modelData
+                    readonly property var info: root.actionInfo[modelData] || {
+                        "icon": "?",
+                        "hint": modelData,
+                        "key": ""
+                    }
+
+                    width: root.actionItemSize
+                    height: parent.height
+
+                    Rectangle {
+                        id: actionButton
+
+                        anchors.centerIn: parent
+                        width: parent.height
+                        height: parent.height
+                        radius: height / 2
+                        color: actionMouse.containsMouse && theme ? Qt.rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.2) : "transparent"
+                        scale: actionMouse.pressed ? 0.88 : 1
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: actionItem.info.icon
+                            color: actionMouse.containsMouse ? (theme ? theme.accent : "white") : (theme ? theme.barText : "white")
+                            font.pixelSize: 18
+                            font.weight: Font.Medium
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 150
+                                }
+
+                            }
+
+                        }
+
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 150
+                            }
+
+                        }
+
+                        Behavior on scale {
+                            NumberAnimation {
+                                duration: 350
+                                easing.type: Easing.OutBack
+                            }
+
                         }
 
                     }
 
-                }
+                    MouseArea {
+                        id: actionMouse
 
-                Behavior on width {
-                    SpringAnimation {
-                        spring: 4
-                        damping: 0.25
-                        mass: 1
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onPressed: actionTip.dismiss()
+                        onClicked: root.actionTriggered(actionItem.modelData)
+                    }
+
+                    // Icon-only: name after 1s, description after 2s
+                    HoverTip {
+                        id: actionTip
+
+                        theme: root.theme
+                        title: actionItem.info.hint
+                        description: actionItem.info.desc || ""
+                        key: actionItem.info.key
+                        hovering: actionMouse.containsMouse && !actionMouse.pressed
                     }
 
                 }
 
+            }
+
+        }
+
+        Repeater {
+            model: root.modes.slice(root.modes.indexOf(root.actionsAfter) + 1)
+
+            delegate: TabItem {
+                bar: root
             }
 
         }

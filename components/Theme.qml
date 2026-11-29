@@ -28,6 +28,15 @@ QtObject {
     readonly property color toggleShadow: _get("toggleShadow", "#80000000")
     readonly property color toggleEdit: _get("toggleEdit", "#1ABC9C")
     readonly property color toggleTemp: _get("toggleTemp", "#2C66D8")
+    readonly property color toggleLens: _get("toggleLens", "#E67E22")
+    readonly property color toggleOcr: _get("toggleOcr", "#9B59B6")
+    // [ocr] section; see theme.toml. Empty = ocr.py default.
+    readonly property string ocrProvider: source.ocrProvider || ""
+    readonly property string ocrEndpoint: source.ocrEndpoint || ""
+    readonly property string ocrModel: source.ocrModel || ""
+    readonly property string ocrPrompt: source.ocrPrompt || ""
+    readonly property string ocrApiKeyEnv: source.ocrApiKeyEnv || ""
+    readonly property string ocrTimeout: source.ocrTimeout !== undefined ? String(source.ocrTimeout) : ""
     readonly property color shareConnected: _get("shareConnected", "#3498DB")
     readonly property color sharePending: _get("sharePending", "#95A5A6")
     readonly property color shareErrorIcon: _get("shareErrorIcon", "white")

@@ -21,6 +21,8 @@ COLOR_MAPPING = {
     # ("toggle", "background"): "mSurfaceVariant",
     ("toggle", "edit"): "mSecondary",
     ("toggle", "temp"): "mTertiary",
+    ("toggle", "lens"): "mOnPrimary",
+    ("toggle", "ocr"): "mOnPrimary",
     
     ("share", "connected"): "mPrimary",
     ("share", "errorBackground"): "mError",

@@ -36,38 +36,38 @@ Item {
     property real borderRadius: 10
     property real outlineThickness: 2
     property url fragmentShader: Qt.resolvedUrl("../shaders/dimming.frag.qsb")
-    property point startPos
-    property real selectionX: 0
-    property real selectionY: 0
-    property real selectionWidth: 0
-    property real selectionHeight: 0
-    property real targetX: 0
-    property real targetY: 0
-    property real targetWidth: 0
-    property real targetHeight: 0
-    property real mouseX: 0
-    property real mouseY: 0
-    property bool canceled: false
-    property bool selecting: false
-    property bool animateSelection: true
-    property bool globalAnimations: true
+    // Shared RegionSelection (global coordinates), common to all monitors.
+    required property RegionSelection selection
+    // This monitor's top-left corner in global layout coordinates.
+    property real offsetX: 0
+    property real offsetY: 0
+    // This monitor's slice of the shared selection, in local coordinates.
+    // May extend past (or lie fully outside) this monitor; the shader and
+    // guides simply clip it.
+    readonly property real selectionX: selection.selectionX - offsetX
+    readonly property real selectionY: selection.selectionY - offsetY
+    readonly property real selectionWidth: selection.selectionWidth
+    readonly property real selectionHeight: selection.selectionHeight
+    readonly property bool canceled: selection.canceled
+    readonly property bool selecting: selection.selecting
+    // True for the one monitor the drag pointer is currently on.
+    readonly property bool hasCursor: selection.cursorX >= offsetX && selection.cursorX < offsetX + width && selection.cursorY >= offsetY && selection.cursorY < offsetY + height
+    // Crosshair position on this monitor, from the shared global pointer
+    readonly property real mouseX: selection.pointerX - offsetX
+    readonly property real mouseY: selection.pointerY - offsetY
     property alias pressed: mouseArea.pressed
+    // When true, a tiny click (under 5px, no drag) is ignored instead of
+    // capturing the whole monitor.
+    property bool requireDrag: false
 
+    // Local coordinates on this monitor (full-monitor fallback, or a drag
+    // that stayed inside this monitor).
     signal regionSelected(real x, real y, real width, real height)
+    // Global layout coordinates (drag that crossed onto other monitors).
+    signal globalRegionSelected(real x, real y, real width, real height)
 
     function clearSelection() {
-        root.animateSelection = false;
-        root.targetX = 0;
-        root.targetY = 0;
-        root.targetWidth = 0;
-        root.targetHeight = 0;
-        root.selectionX = 0;
-        root.selectionY = 0;
-        root.selectionWidth = 0;
-        root.selectionHeight = 0;
-        root.selecting = false;
-        root.animateSelection = true;
-        guides.requestPaint();
+        root.selection.clear(root.offsetX, root.offsetY);
     }
 
     ShaderEffect {
@@ -166,77 +166,75 @@ Item {
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         cursorShape: Qt.CrossCursor
+        // While a button is held, the compositor keeps pointer focus on this
+        // surface (Wayland implicit grab) and keeps sending motion with
+        // surface-local coordinates that go past our bounds when the pointer
+        // is over another monitor. Adding the monitor offset turns them into
+        // global coordinates, so the drag can continue across monitors.
         onPressed: (mouse) => {
+            const s = root.selection;
             if (mouse.button === Qt.RightButton) {
-                root.canceled = true;
+                s.canceled = true;
                 root.clearSelection();
                 return ;
             }
-            root.canceled = false;
-            root.selecting = true;
-            root.startPos = Qt.point(mouse.x, mouse.y);
-            root.targetX = mouse.x;
-            root.targetY = mouse.y;
-            root.targetWidth = 0;
-            root.targetHeight = 0;
-            guides.requestPaint();
+            s.begin(mouse.x + root.offsetX, mouse.y + root.offsetY, root.offsetX, root.offsetY);
         }
         onPositionChanged: (mouse) => {
-            root.mouseX = mouse.x;
-            root.mouseY = mouse.y;
-            if (root.selecting && !root.canceled && (mouse.buttons & Qt.LeftButton)) {
-                root.targetX = Math.min(root.startPos.x, mouse.x);
-                root.targetY = Math.min(root.startPos.y, mouse.y);
-                root.targetWidth = Math.abs(mouse.x - root.startPos.x);
-                root.targetHeight = Math.abs(mouse.y - root.startPos.y);
-            }
+            root.selection.pointerX = mouse.x + root.offsetX;
+            root.selection.pointerY = mouse.y + root.offsetY;
+            const s = root.selection;
+            if (s.selecting && !s.canceled && (mouse.buttons & Qt.LeftButton))
+                s.update(mouse.x + root.offsetX, mouse.y + root.offsetY);
+
         }
         onReleased: (mouse) => {
-            if (mouse.button === Qt.RightButton || root.canceled) {
+            const s = root.selection;
+            if (mouse.button === Qt.RightButton || s.canceled) {
                 if (mouse.buttons === 0)
-                    root.canceled = false;
+                    s.canceled = false;
 
                 root.clearSelection();
                 return ;
             }
-            if (root.targetWidth < 5 && root.targetHeight < 5)
+            if (s.targetWidth < 5 && s.targetHeight < 5) {
+                // A click without a real drag captures the whole monitor,
+                // unless a drag is required (the capture would be uploaded).
+                if (root.requireDrag) {
+                    root.clearSelection();
+                    return ;
+                }
                 root.regionSelected(0, 0, root.width, root.height);
-            else
-                root.regionSelected(Math.round(root.targetX), Math.round(root.targetY), Math.round(root.targetWidth), Math.round(root.targetHeight));
-            root.selecting = false;
-        }
-
-        Timer {
-            id: updateTimer
-
-            interval: 16
-            repeat: true
-            running: root.selecting && !root.canceled
-            onTriggered: {
-                root.selectionX = root.targetX;
-                root.selectionY = root.targetY;
-                root.selectionWidth = root.targetWidth;
-                root.selectionHeight = root.targetHeight;
+            } else {
+                const lx = s.targetX - root.offsetX;
+                const ly = s.targetY - root.offsetY;
+                if (lx >= 0 && ly >= 0 && lx + s.targetWidth <= root.width && ly + s.targetHeight <= root.height)
+                    root.regionSelected(Math.round(lx), Math.round(ly), Math.round(s.targetWidth), Math.round(s.targetHeight));
+                else
+                    root.globalRegionSelected(Math.round(s.targetX), Math.round(s.targetY), Math.round(s.targetWidth), Math.round(s.targetHeight));
             }
+            s.selecting = false;
         }
-
     }
 
     Rectangle {
         id: dimLabel
 
-        visible: root.selecting && !root.canceled && root.selectionWidth > 20
+        // Only the monitor the pointer is on shows the size label.
+        visible: root.selecting && !root.canceled && root.selectionWidth > 20 && root.hasCursor
         z: 4
         x: Math.max(10, Math.min(root.width - width - 10, root.selectionX + root.selectionWidth / 2 - width / 2))
         y: {
             const labelHeight = height;
             if (root.selectionY - labelHeight - 10 > 10)
                 return root.selectionY - labelHeight - 10;
-            
+
             if (root.selectionY + root.selectionHeight + labelHeight + 10 < root.height - 10)
                 return root.selectionY + root.selectionHeight + 10;
-                
-            return root.selectionY + 10; // Fallback to inside top if no space above or below
+
+            // Fallback to inside top if no space above or below; keep it on
+            // this monitor when the selection's top is on another one.
+            return Math.max(10, Math.min(root.height - labelHeight - 10, root.selectionY + 10));
         }
         width: labelText.implicitWidth + 16
         height: labelText.implicitHeight + 8
@@ -251,54 +249,6 @@ Item {
             color: "white"
             font.pixelSize: 12
             font.family: "monospace"
-        }
-
-    }
-
-    Behavior on selectionX {
-        enabled: root.animateSelection && root.globalAnimations
-
-        SpringAnimation {
-            spring: 5
-            damping: 0.7
-            mass: 1.0
-            epsilon: 0.1
-        }
-
-    }
-
-    Behavior on selectionY {
-        enabled: root.animateSelection && root.globalAnimations
-
-        SpringAnimation {
-            spring: 5
-            damping: 0.7
-            mass: 1.0
-            epsilon: 0.1
-        }
-
-    }
-
-    Behavior on selectionWidth {
-        enabled: root.animateSelection && root.globalAnimations
-
-        SpringAnimation {
-            spring: 5
-            damping: 0.7
-            mass: 1.0
-            epsilon: 0.1
-        }
-
-    }
-
-    Behavior on selectionHeight {
-        enabled: root.animateSelection && root.globalAnimations
-
-        SpringAnimation {
-            spring: 5
-            damping: 0.7
-            mass: 1.0
-            epsilon: 0.1
         }
 
     }

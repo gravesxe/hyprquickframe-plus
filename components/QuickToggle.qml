@@ -25,6 +25,11 @@ Rectangle {
     property url imageSource: ""
     property color borderColor: "transparent"
     property int borderWidth: 0
+    // Hover tooltip (name after 1s, description after 2s)
+    property var tipTheme: null
+    property string tipTitle: ""
+    property string tipText: ""
+    property string tipKey: ""
 
     signal clicked()
 
@@ -162,6 +167,16 @@ Rectangle {
         onClicked: root.clicked()
         onEntered: root.hovered = true
         onExited: root.hovered = false
+    }
+
+    HoverTip {
+        theme: root.tipTheme
+        title: root.tipTitle
+        description: root.tipText
+        key: root.tipKey
+        hovering: root.hovered && root.active && root.tipTitle !== ""
+        // The pill grows on hover; keep the tooltip at its normal size
+        scale: 1 / root.scale
     }
 
     Behavior on x {

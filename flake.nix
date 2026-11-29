@@ -24,6 +24,11 @@
           wl-clipboard
           satty
           libnotify
+          # Google Lens: open the browser
+          xdg-utils
+          util-linux
+          # OCR (scripts/ocr.py, stdlib only)
+          python3
         ];
     in
     {
