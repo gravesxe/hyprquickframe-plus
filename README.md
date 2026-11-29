@@ -1,7 +1,7 @@
-# HyprQuickFrame
+# HyprQuickFrame+
 
-A polished, native screenshot utility for Hyprland built with **Quickshell**.
-Features a modern overlay UI with shader-based dimming, bouncy animations, and intelligent window snapping.
+An enhanced fork of HyprQuickFrame with **multi-monitor support, Google Lens integration, OCR, and combo actions**.
+Built with **Quickshell**, featuring a modern overlay UI with shader-based dimming, bouncy animations, and intelligent window snapping.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -17,6 +17,18 @@ Features a modern overlay UI with shader-based dimming, bouncy animations, and i
 * **Editor Support:** Integrates with `satty` or `gradia` for immediate post-capture annotation.
 * **Google Lens:** Search a screenshot in your browser.
 * **OCR:** Copy the text in a screenshot, with maths as LaTeX and code as code blocks, using a local model (Ollama `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
+
+## 📋 About This Fork
+
+**HyprQuickFrame+** extends the original HyprQuickFrame with:
+
+* **Multi-Monitor Capture:** Capture all monitors combined into one image, or one image per monitor. Regions can be dragged across monitor boundaries.
+* **Google Lens:** Search screenshots directly using Google Lens without uploading automatically. Privacy-first: images stay local until you explicitly paste them.
+* **OCR (Optical Character Recognition):** Extract text from screenshots with math as LaTeX, code as code blocks. Uses local models (Ollama default) or OpenAI-compatible servers.
+* **Combinable Actions:** Mix Edit, Temp, Share, Lens, and OCR freely. Every combination works as expected—no weird edge cases.
+* **Hover Tips:** Material You-style tooltips appear over unnamed buttons after 1 second (name + key) and expand after 2 seconds (description).
+
+All new actions are keyboard-driven and can be pre-selected via environment variables.
 
 ## 🎥 Demo
 
@@ -116,7 +128,7 @@ yay -S hyprquickframe-git
 1. Clone Repository
 
 ```bash
-git clone https://github.com/Ronin-CK/HyprQuickFrame ~/.config/quickshell/HyprQuickFrame
+git clone https://github.com/gravesxe/hyprquickframe+ ~/.config/quickshell/HyprQuickFrame
 ```
 
 2. Basic Test
@@ -136,7 +148,7 @@ This project includes a `flake.nix` for easy installation.
 **Run directly:**
 
 ```bash
-nix run github:Ronin-CK/HyprQuickFrame
+nix run github:gravesxe/hyprquickframe+
 ```
 
 **Install in configuration:**
@@ -289,6 +301,7 @@ bind = SUPER SHIFT, C, exec, env QS_DISABLE_DMABUF=1 HQF_ACTION=temp quickshell 
 This project is licensed under the **MIT License**.
 
 * **Original Work:** [HyprQuickshot](https://github.com/JamDon2/hyprquickshot) © 2025 JamDon2.
-* **Enhancements & Modifications:** © 2026 Chandra Kant (Ronin-CK).
+* **Base Enhancements:** © 2026 Chandra Kant (Ronin-CK).
+* **HyprQuickFrame+ Enhancements:** © 2026 gravesxe.
 
-HyprQuickFrame began as a fork of HyprQuickshot. It has been significantly extended with a custom Quickshell UI and an integrated editor mode. We honor the original work of JamDon2 while providing a modernized experience for Hyprland users.
+HyprQuickFrame began as a fork of HyprQuickshot. It was significantly extended with a custom Quickshell UI and editor mode by Ronin-CK. HyprQuickFrame+ builds on that work with multi-monitor capture across monitors, cross-monitor region selection, Google Lens integration, local OCR, combinable actions, and Material You-style hover tips.
