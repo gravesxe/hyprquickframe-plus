@@ -113,10 +113,10 @@ nix run github:gravesxe/hyprquickframe-plus
 Or add it as a flake input:
 
 ```nix
-inputs.hyprquickframe.url = "github:gravesxe/hyprquickframe-plus";
+inputs.hyprquickframe-plus.url = "github:gravesxe/hyprquickframe-plus";
 ```
 
-Then add `inputs.hyprquickframe.packages.${pkgs.system}.default` to your packages.
+Then add `inputs.hyprquickframe-plus.packages.${pkgs.system}.default` to your packages.
 
 ## Hyprland keybinds
 
