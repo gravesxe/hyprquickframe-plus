@@ -22,7 +22,7 @@ background = "rgba(38, 38, 38, 0.4)"
 # Segmented control border
 border = "rgba(255, 255, 255, 0.15)"
 # Inactive tab text color
-text = "rgb(255, 255, 255)"
+text = "#ffffff"
 # Drop shadow under the bar
 shadow = "#80000000"
 
