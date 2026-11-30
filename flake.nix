@@ -85,10 +85,10 @@
 
           meta = with pkgs.lib; {
             description = "Quickshell-based screenshot utility for Hyprland";
-            homepage = "https://github.com/Ronin-CK/HyprQuickFrame";
+            homepage = "https://github.com/gravesxe/hyprquickframe-plus";
             license = licenses.mit;
             platforms = platforms.linux;
-            mainProgram = "hyprquickframe";
+            mainProgram = "hyprquickframe-plus";
           };
         };
       });
