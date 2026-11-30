@@ -118,6 +118,31 @@ inputs.hyprquickframe-plus.url = "github:gravesxe/hyprquickframe-plus";
 
 Then add `inputs.hyprquickframe-plus.packages.${pkgs.system}.default` to your packages.
 
+### Home Manager
+
+The flake also ships a Home Manager module. It installs the package and writes `~/.config/hyprquickframe-plus/config.toml` from your Nix settings.
+
+```nix
+{
+  imports = [ inputs.hyprquickframe-plus.homeManagerModules.default ];
+
+  programs.hyprquickframe-plus = {
+    enable = true;
+    # Only the keys you want to change. Names match config.toml.
+    settings = {
+      accent = "#89b4fa";
+      bar.text = "#80FFFFFF";
+      ocr = {
+        provider = "ollama";
+        model = "qwen2.5vl:7b";
+      };
+    };
+  };
+}
+```
+
+Leave `settings` empty and no config file is written, so the defaults apply. The file is a read-only symlink into the Nix store, so change settings in Nix rather than editing it.
+
 ## Hyprland keybinds
 
 Add these to `hyprland.lua`:

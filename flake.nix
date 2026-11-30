@@ -36,6 +36,60 @@
         hyprquickframe = self.packages.${final.system}.default;
       };
 
+      # Home Manager module: programs.hyprquickframe-plus
+      homeManagerModules.default =
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
+        let
+          cfg = config.programs.hyprquickframe-plus;
+          tomlFormat = pkgs.formats.toml { };
+        in
+        {
+          options.programs.hyprquickframe-plus = {
+            enable = lib.mkEnableOption "HyprQuickFrame-Plus screenshot utility";
+
+            package = lib.mkOption {
+              type = lib.types.package;
+              default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+              defaultText = lib.literalExpression "hyprquickframe-plus.packages.\${system}.default";
+              description = "The hyprquickframe-plus package to install.";
+            };
+
+            settings = lib.mkOption {
+              type = tomlFormat.type;
+              default = { };
+              example = lib.literalExpression ''
+                {
+                  accent = "#89b4fa";
+                  animations = true;
+                  bar.text = "#80FFFFFF";
+                  ocr = {
+                    provider = "ollama";
+                    model = "qwen2.5vl:7b";
+                  };
+                }
+              '';
+              description = ''
+                Contents of ~/.config/hyprquickframe-plus/config.toml.
+                Only set the keys you want to change; every other key keeps
+                the default from the shipped config.toml.
+              '';
+            };
+          };
+
+          config = lib.mkIf cfg.enable {
+            home.packages = [ cfg.package ];
+
+            xdg.configFile."hyprquickframe-plus/config.toml" = lib.mkIf (cfg.settings != { }) {
+              source = tomlFormat.generate "hyprquickframe-plus-config.toml" cfg.settings;
+            };
+          };
+        };
+
       packages = forAllSystems (pkgs: {
         default = pkgs.stdenv.mkDerivation {
           pname = "hyprquickframe";
