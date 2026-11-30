@@ -50,7 +50,7 @@ All new actions are keyboard-driven and can be pre-selected via environment vari
 * `k`: Toggle KDE Share
 * `l`: Toggle Google Lens
 * `o`: Toggle OCR (extract text)
-* `esc or q`: Quit
+* `esc/q`: Quit
 
 Every option is also in the bar at the bottom of the screen. A turned-on action pops out of the bar as a coloured pill; click the pill to turn it off. Hover a named tab to see its key. Hover an icon-only button or pill: after 1 second its name and key appear above it, and after 2 seconds the tooltip grows to explain what it does.
 
