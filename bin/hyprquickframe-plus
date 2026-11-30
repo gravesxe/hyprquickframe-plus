@@ -1,0 +1,179 @@
+#!/bin/sh
+# hyprquickframe-plus: command-line launcher for HyprQuickFrame-Plus.
+# Works on any distro. It only needs Quickshell (or noctalia-qs on Fedora).
+set -eu
+set -f
+
+PROG="hyprquickframe-plus"
+VERSION="0.1.0"
+
+usage() {
+    cat <<EOT
+$PROG $VERSION: screenshot tool for Hyprland (Quickshell)
+
+Usage: $PROG [OPTIONS]
+
+With no options it opens the overlay in region mode with nothing pre-enabled.
+
+Mode (what to capture; pick one):
+  -m, --mode MODE      Start in MODE. One of:
+                         region        drag a rectangle (default)
+                         window        click a window
+                         screen        capture the focused monitor now
+                         all           all monitors in one image, now
+                         all-separate  one image per monitor, now
+  -r, --region         Same as --mode region
+  -w, --window         Same as --mode window
+      --screen         Same as --mode screen
+  -A, --all            Same as --mode all
+  -S, --all-separate   Same as --mode all-separate
+
+  screen, all and all-separate capture straight away, with no click.
+
+Actions (what to do with the capture; combine freely):
+  -a, --action LIST    Enable actions. LIST is separated by commas, + or
+                       spaces, e.g. -a edit,temp
+  -e, --edit           Open the capture in satty (or gradia) first
+  -t, --temp           Clipboard only. Do not save to ~/Pictures/Screenshots
+  -s, --share          Send to your phone over KDE Connect
+  -l, --lens           Open Google Lens (you paste with Ctrl+V)
+  -o, --ocr            Copy the text in the image instead of the image
+
+Other:
+      --no-dmabuf      Set QS_DISABLE_DMABUF=1 (fixes a blank overlay on
+                       Nvidia Vulkan)
+      --dry-run        Print what would run, then exit
+  -V, --version        Show the version
+  -h, --help           Show this help
+
+Examples:
+  $PROG                          Open the overlay
+  $PROG -w -t                    Window mode, clipboard only
+  $PROG --screen -t              Focused monitor to the clipboard, instantly
+  $PROG --all -e                 All monitors stitched, then edit
+  $PROG -t -o                    Region, copy the text, save nothing
+  $PROG -m region -a edit,share  Region, edit, then send to phone
+
+Keys inside the overlay: r w s a A(shift+a) e t k l o, esc/q to quit.
+
+Environment:
+  HQF_MODE, HQF_ACTION   Same as --mode and --action. Options win over them.
+  HQF_DIR                Directory holding shell.qml, if it is somewhere odd.
+
+Config: ~/.config/hyprquickframe-plus/config.toml (see the README).
+EOT
+}
+
+die() {
+    printf '%s: %s\n' "$PROG" "$*" >&2
+    printf "Try '%s --help'.\n" "$PROG" >&2
+    exit 2
+}
+
+mode=""
+actions=""
+dry_run=0
+
+set_mode() {
+    case "$1" in
+        region|window|screen) mode="$1" ;;
+        all|all-combined|allcombined|combined) mode="allCombined" ;;
+        all-separate|allseparate|separate) mode="allSeparate" ;;
+        *) die "unknown mode '$1' (use: region, window, screen, all, all-separate)" ;;
+    esac
+}
+
+add_actions() {
+    for a in $(printf '%s' "$1" | tr 'A-Z,+' 'a-z  '); do
+        case "$a" in
+            edit|temp|share|lens|ocr)
+                case ",$actions," in
+                    *",$a,"*) ;;
+                    *) actions="${actions:+$actions,}$a" ;;
+                esac
+                ;;
+            *) die "unknown action '$a' (use: edit, temp, share, lens, ocr)" ;;
+        esac
+    done
+}
+
+need_value() {
+    [ "$2" -ge 2 ] || die "option '$1' needs a value"
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -h|--help) usage; exit 0 ;;
+        -V|--version) echo "$PROG $VERSION"; exit 0 ;;
+        -m|--mode) need_value "$1" $#; set_mode "$2"; shift ;;
+        --mode=*) set_mode "${1#*=}" ;;
+        -r|--region) set_mode region ;;
+        -w|--window) set_mode window ;;
+        --screen) set_mode screen ;;
+        -A|--all) set_mode all ;;
+        -S|--all-separate) set_mode all-separate ;;
+        -a|--action|--actions) need_value "$1" $#; add_actions "$2"; shift ;;
+        --action=*|--actions=*) add_actions "${1#*=}" ;;
+        -e|--edit) add_actions edit ;;
+        -t|--temp) add_actions temp ;;
+        -s|--share) add_actions share ;;
+        -l|--lens) add_actions lens ;;
+        -o|--ocr) add_actions ocr ;;
+        --no-dmabuf) export QS_DISABLE_DMABUF=1 ;;
+        --dry-run) dry_run=1 ;;
+        --) shift; break ;;
+        -*) die "unknown option '$1'" ;;
+        *) die "unexpected argument '$1'" ;;
+    esac
+    shift
+done
+[ $# -eq 0 ] || die "unexpected argument '$1'"
+
+# Find the directory that holds shell.qml.
+find_shell_dir() {
+    self=$(readlink -f -- "$0" 2>/dev/null || printf '%s' "$0")
+    here=$(dirname -- "$self")
+    for d in \
+        "${HQF_DIR:-}" \
+        "$here/.." \
+        "${XDG_CONFIG_HOME:-${HOME:-}/.config}/quickshell/HyprQuickFrame" \
+        /usr/share/hyprquickframe-plus \
+        /usr/local/share/hyprquickframe-plus; do
+        if [ -n "$d" ] && [ -f "$d/shell.qml" ]; then
+            (cd -- "$d" && pwd)
+            return 0
+        fi
+    done
+    return 1
+}
+
+shell_dir=$(find_shell_dir) || {
+    echo "$PROG: cannot find shell.qml. Set HQF_DIR to the folder that contains it." >&2
+    exit 1
+}
+
+# Quickshell goes by a few names across distros.
+qs=""
+for q in quickshell qs noctalia-qs; do
+    if command -v "$q" >/dev/null 2>&1; then
+        qs="$q"
+        break
+    fi
+done
+if [ -z "$qs" ] && [ "$dry_run" -eq 0 ]; then
+    echo "$PROG: Quickshell not found. Install quickshell (noctalia-qs on Fedora)." >&2
+    exit 1
+fi
+
+[ -z "$mode" ] || export HQF_MODE="$mode"
+[ -z "$actions" ] || export HQF_ACTION="$actions"
+
+if [ "$dry_run" -eq 1 ]; then
+    echo "HQF_MODE=${HQF_MODE:-}"
+    echo "HQF_ACTION=${HQF_ACTION:-}"
+    echo "QS_DISABLE_DMABUF=${QS_DISABLE_DMABUF:-}"
+    echo "run: ${qs:-quickshell} -p $shell_dir -n"
+    exit 0
+fi
+
+exec "$qs" -p "$shell_dir" -n
