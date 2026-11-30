@@ -1,4 +1,4 @@
-# HyprQuickFrame-Plus
+# hyprquickframe-plus
 
 My fork of HyprQuickFrame, a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, Google Lens, local OCR, and actions you can combine.
 
@@ -10,7 +10,7 @@ My fork of HyprQuickFrame, a Quickshell screenshot tool for Hyprland. It adds mu
 
 ## What this fork adds
 
-Multi-monitor capture stitches all monitors into one image, or saves one image per monitor (`a` and `Shift+A`). Region drags can cross monitor edges.
+Multi-monitor capture stitches all monitors into one image, or saves one image per monitor (`a` and `shift + a`). Region drags can cross monitor edges.
 
 Google Lens opens the screenshot in your browser. Nothing uploads by itself; you paste it yourself.
 
@@ -28,13 +28,13 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `w`: window mode
 - `s`: full screen (one monitor)
 - `a`: all monitors, combined into one image
-- `Shift+a`: all monitors, one image per monitor
+- `shift + a`: all monitors, one image per monitor
 - `e`: toggle Edit
 - `t`: toggle Temp
 - `k`: toggle KDE Share
 - `l`: toggle Google Lens
 - `o`: toggle OCR
-- `Esc` / `q`: quit
+- `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
 
