@@ -50,7 +50,7 @@
         in
         {
           options.programs.hyprquickframe-plus = {
-            enable = lib.mkEnableOption "HyprQuickFrame-Plus screenshot utility";
+            enable = lib.mkEnableOption "hyprquickframe-plus screenshot utility";
 
             package = lib.mkOption {
               type = lib.types.package;
