@@ -7,4 +7,5 @@ things to think about adding (notes written by gravesxe, user):
 - adding home manager config for everything in the yaml file
 - for ocr py script, automatically removing things like white spaces, double spaces, spaces at beginning or end
 - rewriting python scripts in rust (if suitable and better)
+- configurable to use other image search engines, not just google lens, or a gui to select any number of them or all in quickshell
 - default theme or integration with theming colour apps (i still need to find some)
