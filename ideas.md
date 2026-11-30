@@ -7,3 +7,4 @@ things to think about adding (notes written by gravesxe, user):
 - adding home manager config for everything in the yaml file
 - for ocr py script, automatically removing things like white spaces, double spaces, spaces at beginning or end
 - rewriting python scripts in rust (if suitable and better)
+- default theme or integration with theming colour apps (i still need to find some)

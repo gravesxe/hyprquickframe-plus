@@ -1,6 +1,6 @@
 # hyprquickframe-plus
 
-My fork of HyprQuickFrame, a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, Google Lens, local OCR, and actions you can combine.
+My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, Google Lens, local OCR, and actions you can combine.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -125,13 +125,10 @@ Add these to `hyprland.lua`:
 ```lua
 -- Opens HyprQuickFrame. Choose Edit, Save or Copy on the fly
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("quickshell -c HyprQuickFrame -n"))
-
 -- Pre-selects window mode (options: region, window)
 hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("env HQF_MODE=window quickshell -c HyprQuickFrame -n"))
-
 -- Pre-selects Temp (clipboard only)
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("env HQF_ACTION=temp quickshell -c HyprQuickFrame -n"))
-
 -- Edit in satty, copy, keep nothing on disk
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("env HQF_ACTION=edit,temp quickshell -c HyprQuickFrame -n"))
 ```
