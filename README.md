@@ -10,13 +10,17 @@ My fork of HyprQuickFrame, a Quickshell screenshot tool for Hyprland. It adds mu
 
 ## What this fork adds
 
-- **Multi-monitor capture:** all monitors as one stitched image, or one image per monitor (`a` and `Shift+A`). Region drags can cross monitor edges.
-- **Google Lens:** opens the screenshot in Lens in your browser. Nothing uploads by itself. You paste it yourself.
-- **OCR:** copies the text from a screenshot. Maths comes out as LaTeX, code as code blocks. Runs on a local model (Ollama, `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
-- **Combinable actions:** Edit, Temp, Share, Lens and OCR can all be on at once.
-- **Hover tips:** a name and key appear after 1 second over icon buttons. A description follows after 2 seconds.
+Multi-monitor capture stitches all monitors into one image, or saves one image per monitor (`a` and `Shift+A`). Region drags can cross monitor edges.
 
-The original HyprQuickFrame features still work: region and window capture, satty or gradia for editing, and KDE Connect sharing.
+Google Lens opens the screenshot in your browser. Nothing uploads by itself; you paste it yourself.
+
+OCR copies the text from a screenshot. Maths comes out as LaTeX and code as code blocks. It runs on a local model (Ollama, `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
+
+Edit, Temp, Share, Lens and OCR can all be on at once.
+
+Hover tips show a name and key after 1 second over icon buttons, then a description after 2 seconds.
+
+Region and window capture, satty or gradia for editing, and KDE Connect sharing from the original project still work.
 
 ## Shortcuts
 
@@ -57,9 +61,11 @@ gradia is used only for Edit on its own (or with `Shift+a`). It starts detached,
 
 ### Privacy
 
-- **Lens** uploads nothing itself. The image goes to Google only when you paste it on the Lens page. Lens ties results to the browser session that uploaded the image, so a link from another uploader just gives "Expired visual search".
-- **OCR** sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine.
-- **Temp** keeps nothing in `~/Pictures`. Lens and OCR still work with Temp. The image stays in the temp directory until they finish.
+Lens uploads nothing itself. The image goes to Google only when you paste it on the Lens page. Lens ties results to the browser session that uploaded the image, so a link from another uploader gives "Expired visual search".
+
+OCR sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine.
+
+Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image stays in the temp directory until they finish.
 
 ## Requirements
 
@@ -176,8 +182,9 @@ timeout = 120
 
 Models:
 
-- **`deepseek-ocr:3b`** (default): small, fast, good at LaTeX. It only follows its own fixed prompts, so code comes out as plain lines and it sometimes adds headings that aren't there.
-- **A general vision model** such as `qwen2.5vl` or `gemma3`: with `prompt = "auto"` it asks for plain text only, code in fenced blocks, maths as LaTeX and tables as Markdown. Slower and heavier, but the formatting is better.
+`deepseek-ocr:3b` is the default. It is small, fast and good at LaTeX. It only follows its own fixed prompts, so code comes out as plain lines, and it sometimes adds headings that aren't there.
+
+A general vision model such as `qwen2.5vl` or `gemma3` works too. With `prompt = "auto"` it asks for plain text only, code in fenced blocks, maths as LaTeX and tables as Markdown. It is slower and heavier, but the formatting is better.
 
 Output is cleaned on every model. Maths becomes `$...$` / `$$...$$`, an outer code fence is stripped, and runaway repeated lines are cut. To test a model without opening the overlay:
 
