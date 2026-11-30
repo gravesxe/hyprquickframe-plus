@@ -1,7 +1,7 @@
 # HyprQuickFrame-Plus
 
-An enhanced fork of HyprQuickFrame with **multi-monitor support, Google Lens integration, OCR, and combo actions**.
-Built with **Quickshell**, featuring a modern overlay UI with shader-based dimming, bouncy animations, and intelligent window snapping.
+An enhanced fork of HyprQuickFrame with multi-monitor support, Google Lens integration, OCR, and combo actions.
+Built with Quickshell. The overlay uses shader-based dimming, bouncy animations, and window snapping.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -9,28 +9,28 @@ Built with **Quickshell**, featuring a modern overlay UI with shader-based dimmi
 ![Hyprland](https://img.shields.io/badge/Desktop-Hyprland-blue.svg)
 ![Nix](https://img.shields.io/badge/Nix-Flake-blue.svg)
 
-## ✨ Features
+## Features
 
-* **Capture:** Region (drag to select, even across monitors), Window (hover to select), one monitor, or all monitors (one combined image, or one image per monitor).
-* **Actions that combine freely:** Edit, Temp (clipboard only, nothing kept on disk), Share, Google Lens and OCR. Turn on any mix from the bar or with keys.
-* **KDE Connect:** Push screenshots directly to your phone.
-* **Editor Support:** Integrates with `satty` or `gradia` for immediate post-capture annotation.
-* **Google Lens:** Search a screenshot in your browser.
-* **OCR:** Copy the text in a screenshot, with maths as LaTeX and code as code blocks, using a local model (Ollama `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
+- **Capture:** Region (drag to select, even across monitors), Window (hover to select), one monitor, or all monitors (one combined image, or one image per monitor).
+- **Actions that combine freely:** Edit, Temp (clipboard only, nothing kept on disk), Share, Google Lens and OCR. Turn on any mix from the bar or with keys.
+- **KDE Connect:** Push screenshots directly to your phone.
+- **Editor Support:** Integrates with `satty` or `gradia` for immediate post-capture annotation.
+- **Google Lens:** Search a screenshot in your browser.
+- **OCR:** Copy the text in a screenshot, with maths as LaTeX and code as code blocks, using a local model (Ollama `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
 
-## 📋 About This Fork
+## About this fork
 
 **HyprQuickFrame+** extends the original HyprQuickFrame with:
 
-* **Multi-Monitor Capture:** Capture all monitors combined into one image, or one image per monitor. Regions can be dragged across monitor boundaries.
-* **Google Lens:** Search screenshots directly using Google Lens without uploading automatically. Privacy-first: images stay local until you explicitly paste them.
-* **OCR (Optical Character Recognition):** Extract text from screenshots with math as LaTeX, code as code blocks. Uses local models (Ollama default) or OpenAI-compatible servers.
-* **Combinable Actions:** Mix Edit, Temp, Share, Lens, and OCR freely. Every combination works as expected—no weird edge cases.
-* **Hover Tips:** Material You-style tooltips appear over unnamed buttons after 1 second (name + key) and expand after 2 seconds (description).
+- **Multi-Monitor Capture:** Capture all monitors combined into one image, or one image per monitor. Regions can be dragged across monitor boundaries.
+- **Google Lens:** Search screenshots directly using Google Lens without uploading automatically. Privacy-first: images stay local until you explicitly paste them.
+- **OCR (Optical Character Recognition):** Extract text from screenshots with math as LaTeX, code as code blocks. Uses local models (Ollama default) or OpenAI-compatible servers.
+- **Combinable Actions:** Mix Edit, Temp, Share, Lens, and OCR freely. Each combination behaves as its parts do.
+- **Hover Tips:** Material You-style tooltips appear over unnamed buttons after 1 second (name + key) and expand after 2 seconds (description).
 
 All new actions are keyboard-driven and can be pre-selected via environment variables.
 
-## 🎥 Demo
+## Demo
 
 <details>
 <summary>Click to watch the demo</summary>
@@ -38,8 +38,9 @@ All new actions are keyboard-driven and can be pre-selected via environment vari
 <video src="https://github.com/user-attachments/assets/904066a7-3a67-4795-8353-0461219386a7" controls="controls"> </video>
 </details>
 
-## ⌨️ Shortcuts
+## Shortcuts
 
+<<<<<<< HEAD
 * `r`: Region Mode
 * `w`: Window Mode
 * `s`: Full Screen Capture
@@ -51,6 +52,19 @@ All new actions are keyboard-driven and can be pre-selected via environment vari
 * `l`: Toggle Google Lens
 * `o`: Toggle OCR (extract text)
 * `esc/q`: Quit
+=======
+- `r`: Region Mode
+- `w`: Window Mode
+- `s`: Full Screen Capture
+- `a`: All monitors, combined into one image
+- `Shift+A`: All monitors, one image per monitor
+- `e`: Toggle Edit Mode
+- `t`: Toggle Temp Mode
+- `k`: Toggle KDE Share
+- `l`: Toggle Google Lens
+- `o`: Toggle OCR (extract text)
+- `Esc,q`: Quit
+>>>>>>> 42cd627 (readme humanisation)
 
 Every option is also in the bar at the bottom of the screen. A turned-on action pops out of the bar as a coloured pill; click the pill to turn it off. Hover a named tab to see its key. Hover an icon-only button or pill: after 1 second its name and key appear above it, and after 2 seconds the tooltip grows to explain what it does.
 
@@ -75,11 +89,11 @@ With Share, Lens or OCR on, a click without a drag in region mode is ignored, so
 
 ### Privacy
 
-* **Lens** uploads nothing by itself. It opens `lens.google.com` in your browser, and the image goes to Google only when you paste it there. It isn't uploaded automatically because Lens ties results to the browser session that uploaded the image, so a link from any other uploader only shows "Expired visual search".
-* **OCR** sends the screenshot only to the model endpoint you configure. The default is Ollama on `localhost`, so nothing leaves your machine.
-* **Temp** keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image lives in the throwaway directory until they finish.
+- **Lens** uploads nothing by itself. It opens `lens.google.com` in your browser, and the image goes to Google only when you paste it there. It isn't uploaded automatically because Lens ties results to the browser session that uploaded the image, so a link from any other uploader only shows "Expired visual search".
+- **OCR** sends the screenshot only to the model endpoint you configure. The default is Ollama on `localhost`, so nothing leaves your machine.
+- **Temp** keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image lives in the throwaway directory until they finish.
 
-## 📦 Requirements
+## Requirements
 
 1. **[Quickshell](https://github.com/outfoxxed/quickshell)** (or `noctalia-qs` on Fedora)
 2. `grim` (Screen capture)
@@ -91,9 +105,9 @@ With Share, Lens or OCR on, a click without a drag in region mode is ignored, so
 8. `xdg-utils` (Optional: for Google Lens)
 9. `python3` and a vision model (Optional: for OCR). For the default, install [Ollama](https://ollama.com) 0.13 or newer and run `ollama pull deepseek-ocr:3b`.
 
-## 🚀 Installation
+## Installation
 
-### 1. Install System Dependencies
+### 1. Install system dependencies
 
 **Arch Linux:**
 
@@ -141,7 +155,7 @@ quickshell -c HyprQuickFrame -n
 noctalia-qs -c HyprQuickFrame -n
 ```
 
-## ❄️ Nix Installation
+## Nix installation
 
 This project includes a `flake.nix` for easy installation.
 
@@ -165,7 +179,7 @@ Then add to your packages:
 environment.systemPackages = [ inputs.HyprQuickFrame.packages.${pkgs.system}.default ];
 ```
 
-## ⚙️ Configuration (Hyprland)
+## Configuration (Hyprland)
 
 Add the following keybinding to your `hyprland.lua`:
 
@@ -201,16 +215,17 @@ bind = SUPER SHIFT, E, exec, env HQF_ACTION=edit,temp quickshell -c HyprQuickFra
 
 `HQF_ACTION` accepts any combination of `edit`, `temp`, `share`, `lens` and `ocr`, separated by commas, `+` or spaces (for example `HQF_ACTION=edit,temp,share` or `HQF_ACTION=temp,ocr` to grab text without saving anything).
 
-## 🛠️ Theme Configuration
+## Theme configuration
 
 Copy the default `theme.toml` to `~/.config/hyprquickframe/theme.toml` to customize. Changes apply instantly!
 
 The application checks for `theme.toml` in this order:
+
 1. `~/.config/hyprquickframe/theme.toml` (Recommended)
 2. `~/.config/quickshell/HyprQuickFrame/theme.toml`
 3. `[Install Directory]/theme.toml`
 
-### Global Options
+### Global options
 
 Configure animations and your preferred annotation tool inside `theme.toml`:
 
@@ -241,14 +256,14 @@ timeout = 120
 
 How the models compare:
 
-* **`deepseek-ocr:3b` (default):** small and fast, and reads maths into LaTeX well. It only understands its own fixed prompts, so it doesn't follow formatting rules: code comes out as plain lines, not code blocks, and it sometimes adds a heading that isn't there.
-* **A general vision model** (for example `qwen2.5vl` or `gemma3`): with `prompt = "auto"` it gets a built-in prompt that asks for:
-  * only the text, with no commentary;
-  * monospaced text (code, terminal output) in fenced code blocks;
-  * maths as LaTeX;
-  * tables as Markdown.
+- **`deepseek-ocr:3b` (default):** small and fast, and reads maths into LaTeX well. It only understands its own fixed prompts, so it doesn't follow formatting rules: code comes out as plain lines, not code blocks, and it sometimes adds a heading that isn't there.
+- **A general vision model** (for example `qwen2.5vl` or `gemma3`): with `prompt = "auto"` it gets a built-in prompt that asks for:
+    - only the text, with no commentary;
+    - monospaced text (code, terminal output) in fenced code blocks;
+    - maths as LaTeX;
+    - tables as Markdown.
 
-  It is slower and needs more memory, but the formatting is better.
+    It is slower and needs more memory, but the formatting is better.
 
 On every model, the output is cleaned up: maths is written as `$...$` / `$$...$$`, a wrapping code fence is removed, and repeated runaway lines are cut. You can test a model without opening the overlay:
 
@@ -256,52 +271,55 @@ On every model, the output is cleaned up: maths is written as `$...$` / `$$...$$
 HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
 ```
 
-##  Noctalia Support
+## Noctalia Support
 
 HyprQuickFrame can automatically sync its colors with your wallpaper using [Noctalia](https://github.com/Ronin-CK/Noctalia).
 
 ### Setup
 
 1. Make the sync script executable:
-   ```bash
-   chmod +x /path/to/HyprQuickFrame/scripts/sync_theme.py
-   ```
+    ```bash
+    chmod +x /path/to/HyprQuickFrame/scripts/sync_theme.py
+    ```
 2. Add it to your Noctalia `wallpaperChange` hook in `~/.config/noctalia/settings.json`:
-   ```json
-   "hooks": {
-       "enabled": true,
-       "wallpaperChange": "python3 /path/to/HyprQuickFrame/scripts/sync_theme.py"
-   }
-   ```
+    ```json
+    "hooks": {
+        "enabled": true,
+        "wallpaperChange": "python3 /path/to/HyprQuickFrame/scripts/sync_theme.py"
+    }
+    ```
 3. **Dynamic Toggle Colors (Optional):** To allow toggle buttons to sync dynamically, delete or comment out the `background` key under the `[toggle]` section in your `theme.toml`.
 
+## Troubleshooting
 
-##  Troubleshooting
+### Gray screen / blank overlay on Nvidia
 
-### Gray Screen / Blank Overlay on Nvidia
-If you are using an Nvidia GPU with the Vulkan renderer (e.g. `WLR_RENDERER=vulkan` and `QSG_RHI_BACKEND=vulkan`) and the preview overlay displays as a completely gray or blank screen, this is a known issue with Quickshell's DMABUF modifier support on Nvidia. 
+If you are using an Nvidia GPU with the Vulkan renderer (e.g. `WLR_RENDERER=vulkan` and `QSG_RHI_BACKEND=vulkan`) and the preview overlay displays as a completely gray or blank screen, this is a known issue with Quickshell's DMABUF modifier support on Nvidia.
 
 To fix this, you must launch HyprQuickFrame with the `QS_DISABLE_DMABUF=1` environment variable.
 
 You can modify your `hyprland.lua` bindings to include this variable:
+
 ```ini
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("env QS_DISABLE_DMABUF=1 quickshell -c HyprQuickFrame -n"))
 hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("env QS_DISABLE_DMABUF=1 HQF_MODE=window quickshell -c HyprQuickFrame -n"))
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("env QS_DISABLE_DMABUF=1 HQF_ACTION=temp quickshell -c HyprQuickFrame -n"))
 ```
+
 Or, if you are using the older `hyprland.conf` file, include the following variables:
+
 ```ini
 bind = SUPER SHIFT, S, exec, env QS_DISABLE_DMABUF=1 quickshell -c HyprQuickFrame -n
 bind = SUPER SHIFT, W, exec, env QS_DISABLE_DMABUF=1 HQF_MODE=window quickshell -c HyprQuickFrame -n
 bind = SUPER SHIFT, C, exec, env QS_DISABLE_DMABUF=1 HQF_ACTION=temp quickshell -c HyprQuickFrame -n
 ```
 
-## ⚖️ License & Attribution
+## License and attribution
 
 This project is licensed under the **MIT License**.
 
-* **Original Work:** [HyprQuickshot](https://github.com/JamDon2/hyprquickshot) © 2025 JamDon2.
-* **Base Enhancements:** © 2026 Chandra Kant (Ronin-CK).
-* **HyprQuickFrame+ Enhancements:** © 2026 gravesxe.
+- **Original Work:** [HyprQuickshot](https://github.com/JamDon2/hyprquickshot) © 2025 JamDon2.
+- **Base Enhancements:** © 2026 Chandra Kant (Ronin-CK).
+- **HyprQuickFrame+ Enhancements:** © 2026 gravesxe.
 
-HyprQuickFrame began as a fork of HyprQuickshot. It was significantly extended with a custom Quickshell UI and editor mode by Ronin-CK. HyprQuickFrame+ builds on that work with multi-monitor capture across monitors, cross-monitor region selection, Google Lens integration, local OCR, combinable actions, and Material You-style hover tips.
+HyprQuickFrame began as a fork of HyprQuickshot. It was extended with a custom Quickshell UI and editor mode by Ronin-CK. HyprQuickFrame+ builds on that work with multi-monitor capture across monitors, cross-monitor region selection, Google Lens integration, local OCR, combinable actions, and Material You-style hover tips.
