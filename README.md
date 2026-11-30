@@ -146,13 +146,12 @@ bind = SUPER SHIFT, E, exec, env HQF_ACTION=edit,temp quickshell -c HyprQuickFra
 
 ## Configuration
 
-Copy the default `theme.toml` to `~/.config/hyprquickframe/theme.toml` to change it. Changes apply straight away.
+Copy the default `config.toml` to `~/.config/hyprquickframe-plus/config.toml` to change it. Changes apply straight away. All user config lives in `~/.config/hyprquickframe-plus/` (or `$XDG_CONFIG_HOME/hyprquickframe-plus/`).
 
-The app looks for `theme.toml` in this order:
+The shipped `config.toml` holds every default. Your file only needs the keys you want to change; anything you leave out keeps its default.
 
-1. `~/.config/hyprquickframe/theme.toml` (recommended)
-2. `~/.config/quickshell/HyprQuickFrame/theme.toml`
-3. The install directory
+1. Defaults: `config.toml` in the install directory
+2. Overrides: `~/.config/hyprquickframe-plus/config.toml`
 
 ```toml
 # Turn animations on or off
@@ -193,7 +192,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
 
 - `HQF_MODE`: start in a mode (`region`, `window`, `screen`, `allCombined`, `allSeparate`)
 - `HQF_ACTION`: pre-set actions (see above)
-- `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `theme.toml`
+- `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 
 ## Noctalia theme sync
@@ -211,7 +210,7 @@ The overlay can follow your wallpaper colours through [Noctalia](https://github.
         "wallpaperChange": "python3 /path/to/HyprQuickFrame/scripts/sync_theme.py"
     }
     ```
-3. Optional: to let the toggle buttons follow the theme, delete or comment out the `background` key under `[toggle]` in `theme.toml`.
+3. Optional: to let the toggle buttons follow the theme, delete or comment out the `background` key under `[toggle]` in `config.toml`.
 
 ## Troubleshooting
 

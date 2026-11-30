@@ -6,42 +6,141 @@
  */
 
 import QtQuick
+import Quickshell
+import Quickshell.Io
 
-QtObject {
+Scope {
     id: root
 
-    property var source: ({
+    // Config files. The shipped config.toml holds every default; the user
+    // file only needs the keys it wants to override.
+    readonly property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
+    readonly property string userPath: configHome + "/hyprquickframe-plus/config.toml"
+    readonly property string defaultPath: Quickshell.shellDir.toString().replace(/^file:\/\//, "") + "/config.toml"
+
+    property var defaults: ({
     })
-    readonly property color accent: _get("accent", "#cba6f7")
-    readonly property color accentText: _get("accentText", "#11111b")
+    property var user: ({
+    })
+    // Merged config. Section keys are flattened: [bar] text -> barText.
+    readonly property var source: Object.assign({
+    }, defaults, user)
+
+    // Colours come only from config.toml. "transparent" is just the
+    // placeholder shown for the instant before the file has loaded.
+    readonly property color accent: _color("accent")
+    readonly property color accentText: _color("accentText")
+    readonly property color barBackground: _color("barBackground")
+    readonly property color barBorder: _color("barBorder")
+    readonly property color barText: _color("barText")
+    readonly property color barShadow: _color("barShadow")
+    // No [toggle] background key = follow the accent colour.
+    readonly property color toggleBackground: _get("toggleBackground", accent)
+    readonly property color toggleShadow: _color("toggleShadow")
+    readonly property color toggleEdit: _color("toggleEdit")
+    readonly property color toggleTemp: _color("toggleTemp")
+    readonly property color toggleLens: _color("toggleLens")
+    readonly property color toggleOcr: _color("toggleOcr")
+    readonly property color shareConnected: _color("shareConnected")
+    readonly property color sharePending: _color("sharePending")
+    readonly property color shareErrorIcon: _color("shareErrorIcon")
+    readonly property color shareErrorBackground: _color("shareErrorBackground")
+
     readonly property real dimOpacity: _get("dimOpacity", 0.6)
     readonly property int borderRadius: _get("borderRadius", 10)
     readonly property int outlineThickness: _get("outlineThickness", 2)
     readonly property real bottomMargin: _get("bottomMargin", 60)
     readonly property bool animations: _get("animations", true)
     readonly property string annotationTool: _get("annotationTool", "satty")
-    readonly property color barBackground: _get("barBackground", Qt.rgba(0.15, 0.15, 0.15, 0.4))
-    readonly property color barBorder: _get("barBorder", Qt.rgba(1, 1, 1, 0.15))
-    readonly property color barText: _get("barText", "#AAFFFFFF")
-    readonly property color barShadow: _get("barShadow", "#80000000")
-    readonly property color toggleBackground: _get("toggleBackground", accent)
-    readonly property color toggleShadow: _get("toggleShadow", "#80000000")
-    readonly property color toggleEdit: _get("toggleEdit", "#1ABC9C")
-    readonly property color toggleTemp: _get("toggleTemp", "#2C66D8")
-    readonly property color toggleLens: _get("toggleLens", "#E67E22")
-    readonly property color toggleOcr: _get("toggleOcr", "#9B59B6")
-    // [ocr] section; see theme.toml. Empty = ocr.py default.
+    // [ocr] section; see config.toml. Empty = ocr.py default.
     readonly property string ocrProvider: source.ocrProvider || ""
     readonly property string ocrEndpoint: source.ocrEndpoint || ""
     readonly property string ocrModel: source.ocrModel || ""
     readonly property string ocrPrompt: source.ocrPrompt || ""
     readonly property string ocrApiKeyEnv: source.ocrApiKeyEnv || ""
     readonly property string ocrTimeout: source.ocrTimeout !== undefined ? String(source.ocrTimeout) : ""
-    readonly property color shareConnected: _get("shareConnected", "#3498DB")
-    readonly property color sharePending: _get("sharePending", "#95A5A6")
-    readonly property color shareErrorIcon: _get("shareErrorIcon", "white")
-    readonly property color shareErrorBackground: _get("shareErrorBackground", "#E74C3C")
     readonly property string postSaveHook: source.hooksPostSaveHook || ""
+
+    function parseTOML(text) {
+        let result = {
+        };
+        let section = "";
+        const lines = text.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+            let line = lines[i].trim();
+            if (!line || line.startsWith("#"))
+                continue;
+
+            const secMatch = line.match(/^\[(\w+)\]$/);
+            if (secMatch) {
+                section = secMatch[1];
+                continue;
+            }
+            const quotedMatch = line.match(/^(\w+)\s*=\s*"([^"]*)"/);
+            if (quotedMatch) {
+                const rawKey = quotedMatch[1];
+                const key = section ? section + rawKey.charAt(0).toUpperCase() + rawKey.slice(1) : rawKey;
+                result[key] = quotedMatch[2];
+                continue;
+            }
+            const unquotedMatch = line.match(/^(\w+)\s*=\s*([^\s#]+)/);
+            if (unquotedMatch) {
+                const rawKey = unquotedMatch[1];
+                const key = section ? section + rawKey.charAt(0).toUpperCase() + rawKey.slice(1) : rawKey;
+                let val = unquotedMatch[2];
+                if (val === "true") {
+                    val = true;
+                } else if (val === "false") {
+                    val = false;
+                } else {
+                    const num = parseFloat(val);
+                    if (!isNaN(num))
+                        val = num;
+
+                }
+                result[key] = val;
+                continue;
+            }
+        }
+        return result;
+    }
+
+    function _read(file) {
+        return root.parseTOML((typeof file.text === 'function') ? file.text() : file.text);
+    }
+
+    FileView {
+        id: defaultFile
+
+        path: root.defaultPath
+        onTextChanged: {
+            try {
+                root.defaults = root._read(defaultFile);
+            } catch (e) {
+                console.warn("Failed to parse", path, e);
+            }
+        }
+    }
+
+    FileView {
+        id: userFile
+
+        path: root.userPath
+        // Most people have no user file; that is fine.
+        printErrors: false
+        onTextChanged: {
+            try {
+                root.user = root._read(userFile);
+                console.log("Config overrides loaded from:", path);
+            } catch (e) {
+                console.warn("Failed to parse", path, e);
+            }
+        }
+    }
+
+    function _color(key) {
+        return _get(key, "transparent");
+    }
 
     function _get(key, fallback) {
         let val = source[key];
@@ -59,6 +158,10 @@ QtObject {
             const rgbaMatch = val.match(/rgba\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/);
             if (rgbaMatch)
                 return Qt.rgba(parseInt(rgbaMatch[1]) / 255, parseInt(rgbaMatch[2]) / 255, parseInt(rgbaMatch[3]) / 255, parseFloat(rgbaMatch[4]));
+
+            const rgbMatch = val.match(/rgb\s*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
+            if (rgbMatch)
+                return Qt.rgba(parseInt(rgbMatch[1]) / 255, parseInt(rgbMatch[2]) / 255, parseInt(rgbMatch[3]) / 255, 1);
 
         }
         return val;

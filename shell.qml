@@ -40,50 +40,6 @@ Scope {
     property bool capturing: false
     property bool overlaysVisible: true
 
-    function parseTOML(text) {
-        let result = {
-        };
-        let section = "";
-        const lines = text.split(/\r?\n/);
-        for (let i = 0; i < lines.length; i++) {
-            let line = lines[i].trim();
-            if (!line || line.startsWith("#"))
-                continue;
-
-            const secMatch = line.match(/^\[(\w+)\]$/);
-            if (secMatch) {
-                section = secMatch[1];
-                continue;
-            }
-            const quotedMatch = line.match(/^(\w+)\s*=\s*"([^"]*)"/);
-            if (quotedMatch) {
-                const rawKey = quotedMatch[1];
-                const key = section ? section + rawKey.charAt(0).toUpperCase() + rawKey.slice(1) : rawKey;
-                result[key] = quotedMatch[2];
-                continue;
-            }
-            const unquotedMatch = line.match(/^(\w+)\s*=\s*([^\s#]+)/);
-            if (unquotedMatch) {
-                const rawKey = unquotedMatch[1];
-                const key = section ? section + rawKey.charAt(0).toUpperCase() + rawKey.slice(1) : rawKey;
-                let val = unquotedMatch[2];
-                if (val === "true") {
-                    val = true;
-                } else if (val === "false") {
-                    val = false;
-                } else {
-                    const num = parseFloat(val);
-                    if (!isNaN(num))
-                        val = num;
-
-                }
-                result[key] = val;
-                continue;
-            }
-        }
-        return result;
-    }
-
     function shellEscape(s) {
         return "'" + s.replace(/'/g, "'\\''") + "'";
     }
@@ -452,45 +408,6 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
         id: regionSelection
 
         globalAnimations: root.theme.animations
-    }
-
-    FileView {
-        id: themeFile
-
-        property string configHome: Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")
-        property string userPath1: configHome + "/hyprquickframe/theme.toml"
-        property string userPath2: configHome + "/quickshell/HyprQuickFrame/theme.toml"
-        property string defaultPath: Quickshell.shellDir.toString().replace(/^file:\/\//, "") + "/theme.toml"
-
-        path: defaultPath
-        Component.onCompleted: {
-            themePathCheck.command = ["sh", "-c", `if [ -f "${userPath1}" ]; then echo "${userPath1}";
-                 elif [ -f "${userPath2}" ]; then echo "${userPath2}";
-                 else echo "${defaultPath}"; fi`];
-            themePathCheck.running = true;
-        }
-        onTextChanged: {
-            try {
-                let rawText = (typeof text === 'function') ? text() : text;
-                themeObj.source = root.parseTOML(rawText);
-            } catch (e) {
-                console.warn("Failed to parse theme.toml:", e);
-            }
-        }
-    }
-
-    Process {
-        id: themePathCheck
-
-        running: false
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                themeFile.path = this.text.trim();
-                console.log("Theme loaded from:", themeFile.path);
-            }
-        }
-
     }
 
     Process {

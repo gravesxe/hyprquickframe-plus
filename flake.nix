@@ -76,7 +76,7 @@
             cp -r . $out/share/hyprquickframe/
 
             mkdir -p $out/bin
-            makeWrapper ${pkgs.quickshell}/bin/quickshell $out/bin/hyprquickframe \
+            makeWrapper ${pkgs.quickshell}/bin/quickshell $out/bin/hyprquickframe-plus \
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs)} \
               --add-flags "-c $out/share/hyprquickframe -n"
 

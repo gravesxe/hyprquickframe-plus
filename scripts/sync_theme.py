@@ -6,7 +6,7 @@ import re
 
 # Define paths
 NOCTALIA_COLORS = os.path.expanduser("~/.config/noctalia/colors.json")
-THEME_TOML = os.path.expanduser("~/.config/hyprquickframe/theme.toml")
+THEME_TOML = os.path.expanduser("~/.config/hyprquickframe-plus/config.toml")
 
 # Mapping: (Section, Key) -> Noctalia Color Key
 # Section None means global

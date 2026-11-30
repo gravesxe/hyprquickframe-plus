@@ -7,7 +7,7 @@
 
 Usage: ocr.py IMAGE
 
-Config comes from env vars (shell.qml fills them from theme.toml [ocr]):
+Config comes from env vars (shell.qml fills them from config.toml [ocr]):
   HQF_OCR_PROVIDER  "ollama" (default) or "openai" (any OpenAI-compatible
                     server: llama.cpp, LM Studio, vLLM, OpenRouter, OpenAI...)
   HQF_OCR_ENDPOINT  default http://localhost:11434 (ollama) /
