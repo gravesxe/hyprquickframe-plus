@@ -96,9 +96,13 @@ sudo dnf install grim ImageMagick wl-clipboard libnotify satty
 ### Manual
 
 ```bash
-git clone https://github.com/gravesxe/hyprquickframe-plus ~/.config/quickshell/HyprQuickFrame
-quickshell -c HyprQuickFrame -n      # Fedora: noctalia-qs -c HyprQuickFrame -n
+git clone https://github.com/gravesxe/hyprquickframe-plus ~/.local/share/hyprquickframe-plus
+mkdir -p ~/.local/bin
+ln -s ~/.local/share/hyprquickframe-plus/bin/hyprquickframe-plus ~/.local/bin/hyprquickframe-plus
+hyprquickframe-plus
 ```
+
+Make sure `~/.local/bin` is on your `PATH`. The launcher also finds the repo when it sits in `~/.config/quickshell/HyprQuickFrame`.
 
 ### Nix
 
@@ -128,7 +132,7 @@ The flake also ships a Home Manager module. It installs the package and writes `
 
   programs.hyprquickframe-plus = {
     enable = true;
-    # Only the keys you want to change. Names match config.toml.
+    # Only the keys you want to change. Names match config.toml. I recommend only changing accent.
     settings = {
       accent = "#89b4fa";
       bar.text = "#80FFFFFF";
@@ -143,31 +147,140 @@ The flake also ships a Home Manager module. It installs the package and writes `
 
 Leave `settings` empty and no config file is written, so the defaults apply. The file is a read-only symlink into the Nix store, so change settings in Nix rather than editing it.
 
+A full theme example. Top-level keys come first; each `[section]` in `config.toml` becomes a nested attribute set:
+
+```nix
+programs.hyprquickframe-plus.settings = {
+  # Active tab
+  accent = "#58a6ff";
+  accentText = "#0d1117";
+
+  # Look and feel
+  dimOpacity = 0.6;
+  borderRadius = 10;
+  outlineThickness = 2;
+  bottomMargin = 60;
+  animations = true;
+  annotationTool = "satty";
+
+  bar = {
+    background = "rgba(13, 17, 23, 0.75)";
+    border = "rgba(110, 118, 129, 0.35)";
+    text = "#b1bac4";
+    shadow = "#80000000";
+  };
+
+  toggle = {
+    edit = "#79c0ff";
+    temp = "#58a6ff";
+    lens = "#E67E22";
+    ocr = "#9B59B6";
+    shadow = "#80000000";
+  };
+
+  share = {
+    connected = "#58a6ff";
+    pending = "#8b949e";
+    errorIcon = "#f0f6fc";
+    errorBackground = "#ff7b72";
+  };
+};
+```
+
+Colours accept `#RRGGBB`, `#RRGGBBAA` (alpha last, as in CSS), `rgb(r, g, b)` and `rgba(r, g, b, a)`.
+
+## Command line
+
+`hyprquickframe-plus` is the launcher. It works on any distro and hides the `quickshell` flags. Run `hyprquickframe-plus --help` for the full list.
+
+```
+Mode (pick one):
+  -m, --mode MODE      region (default), window, screen, all, all-separate
+  -r, --region   -w, --window   --screen   -A, --all   -S, --all-separate
+
+Actions (combine freely):
+  -a, --action LIST    comma, + or space separated: edit, temp, share, lens, ocr
+  -e, --edit           open in satty (or gradia) first
+  -t, --temp           clipboard only, save nothing
+  -s, --share          send to your phone over KDE Connect
+  -l, --lens           open Google Lens (paste with Ctrl+V)
+  -o, --ocr            copy the text instead of the image
+
+Other:
+  --no-dmabuf          fix a blank overlay on Nvidia Vulkan
+  --dry-run            print what would run, then exit
+  -V, --version        show the version
+  -h, --help           show the help
+```
+
+`screen`, `all` and `all-separate` capture straight away with no click. Options win over the `HQF_MODE` and `HQF_ACTION` environment variables.
+
+```bash
+hyprquickframe-plus                        # open the overlay
+hyprquickframe-plus -w -t                  # window mode, clipboard only
+hyprquickframe-plus --screen -t            # focused monitor to the clipboard, instantly
+hyprquickframe-plus --all -e               # all monitors stitched, then edit
+hyprquickframe-plus -t -o                  # region, copy the text, save nothing
+hyprquickframe-plus -m region -a edit,share
+```
+
+It finds Quickshell as `quickshell`, `qs` or `noctalia-qs`, and finds `shell.qml` next to itself, in `~/.config/quickshell/HyprQuickFrame`, or in `/usr/share/hyprquickframe-plus`. Set `HQF_DIR` if yours lives elsewhere.
+
 ## Hyprland keybinds
 
 Add these to `hyprland.lua`:
 
 ```lua
--- Opens HyprQuickFrame. Choose Edit, Save or Copy on the fly
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("quickshell -c HyprQuickFrame -n"))
--- Pre-selects window mode (options: region, window)
-hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("env HQF_MODE=window quickshell -c HyprQuickFrame -n"))
--- Pre-selects Temp (clipboard only)
-hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("env HQF_ACTION=temp quickshell -c HyprQuickFrame -n"))
--- Edit in satty, copy, keep nothing on disk
-hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("env HQF_ACTION=edit,temp quickshell -c HyprQuickFrame -n"))
+-- Open the overlay. Choose Edit, Save or Copy on the fly
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("hyprquickframe-plus"))
+-- Window mode
+hl.bind(mainMod .. " + SHIFT + W", hl.dsp.exec_cmd("hyprquickframe-plus -w"))
+-- Window mode, clipboard only
+hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("hyprquickframe-plus -w -t"))
+-- Region, clipboard only
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("hyprquickframe-plus -t"))
+-- Region, edit in satty, copy, keep nothing on disk
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("hyprquickframe-plus -e -t"))
+-- Instant: focused monitor, saved to ~/Pictures/Screenshots
+hl.bind("Print", hl.dsp.exec_cmd("hyprquickframe-plus --screen"))
+-- Instant: focused monitor, clipboard only
+hl.bind("SHIFT + Print", hl.dsp.exec_cmd("hyprquickframe-plus --screen -t"))
+-- Instant: all monitors stitched into one image
+hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("hyprquickframe-plus --all"))
+-- Instant: one image per monitor, each opened in the editor
+hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("hyprquickframe-plus --all-separate -e"))
+-- Region, then copy the text (OCR), nothing saved
+hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("hyprquickframe-plus -t -o"))
+-- Region, then open in Google Lens, nothing saved
+hl.bind(mainMod .. " + SHIFT + L", hl.dsp.exec_cmd("hyprquickframe-plus -t -l"))
+-- Region, then send to your phone over KDE Connect
+hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("hyprquickframe-plus -s"))
+-- Region, edit, then save and send to your phone
+hl.bind(mainMod .. " + CTRL + P", hl.dsp.exec_cmd("hyprquickframe-plus -e -s"))
+-- Everything on: edit, copy, send, Lens and OCR
+hl.bind(mainMod .. " + CTRL + A", hl.dsp.exec_cmd("hyprquickframe-plus -e -t -s -l -o"))
 ```
 
 Or in `hyprland.conf`:
 
 ```ini
-bind = SUPER SHIFT, S, exec, quickshell -c HyprQuickFrame -n
-bind = SUPER SHIFT, W, exec, env HQF_MODE=window quickshell -c HyprQuickFrame -n
-bind = SUPER SHIFT, C, exec, env HQF_ACTION=temp quickshell -c HyprQuickFrame -n
-bind = SUPER SHIFT, E, exec, env HQF_ACTION=edit,temp quickshell -c HyprQuickFrame -n
+bind = SUPER SHIFT, S, exec, hyprquickframe-plus
+bind = SUPER SHIFT, W, exec, hyprquickframe-plus -w
+bind = SUPER ALT, W, exec, hyprquickframe-plus -w -t
+bind = SUPER SHIFT, C, exec, hyprquickframe-plus -t
+bind = SUPER SHIFT, E, exec, hyprquickframe-plus -e -t
+bind = , Print, exec, hyprquickframe-plus --screen
+bind = SHIFT, Print, exec, hyprquickframe-plus --screen -t
+bind = SUPER, Print, exec, hyprquickframe-plus --all
+bind = SUPER SHIFT, Print, exec, hyprquickframe-plus --all-separate -e
+bind = SUPER SHIFT, T, exec, hyprquickframe-plus -t -o
+bind = SUPER SHIFT, L, exec, hyprquickframe-plus -t -l
+bind = SUPER SHIFT, P, exec, hyprquickframe-plus -s
+bind = SUPER CTRL, P, exec, hyprquickframe-plus -e -s
+bind = SUPER CTRL, A, exec, hyprquickframe-plus -e -t -s -l -o
 ```
 
-`HQF_ACTION` takes any mix of `edit`, `temp`, `share`, `lens` and `ocr`, split by commas, `+` or spaces. Example: `HQF_ACTION=temp,ocr` copies text and saves nothing.
+The launcher is just a wrapper. These env vars do the same thing and still work: `HQF_MODE` (`region`, `window`, `screen`, `allCombined`, `allSeparate`) and `HQF_ACTION` (any mix of `edit`, `temp`, `share`, `lens`, `ocr`).
 
 ## Configuration
 
@@ -215,7 +328,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
 
 ### Environment variables
 
-- `HQF_MODE`: start in a mode (`region`, `window`, `screen`, `allCombined`, `allSeparate`)
+- `HQF_MODE`: start in `region` or `window`, or capture straight away with `screen`, `allCombined` or `allSeparate`
 - `HQF_ACTION`: pre-set actions (see above)
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
@@ -241,14 +354,14 @@ The overlay can follow your wallpaper colours through [Noctalia](https://github.
 
 ### Grey or blank overlay on Nvidia
 
-This happens with the Vulkan renderer (`WLR_RENDERER=vulkan`, `QSG_RHI_BACKEND=vulkan`). It is a DMABUF modifier problem in Quickshell on Nvidia. Launch with `QS_DISABLE_DMABUF=1`:
+This happens with the Vulkan renderer (`WLR_RENDERER=vulkan`, `QSG_RHI_BACKEND=vulkan`). It is a DMABUF modifier problem in Quickshell on Nvidia. Launch with `--no-dmabuf` (this sets `QS_DISABLE_DMABUF=1`):
 
 ```lua
-hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("env QS_DISABLE_DMABUF=1 quickshell -c HyprQuickFrame -n"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("hyprquickframe-plus --no-dmabuf"))
 ```
 
 ```ini
-bind = SUPER SHIFT, S, exec, env QS_DISABLE_DMABUF=1 quickshell -c HyprQuickFrame -n
+bind = SUPER SHIFT, S, exec, hyprquickframe-plus --no-dmabuf
 ```
 
 ## License and credits

@@ -20,6 +20,11 @@ Scope {
     property var hyprlandMonitor: Hyprland.focusedMonitor
     property string activeScreenName: hyprlandMonitor ? hyprlandMonitor.name : (Quickshell.screens.length > 0 ? Quickshell.screens[0].name : "")
     property string mode: ["region", "window"].indexOf(Quickshell.env("HQF_MODE")) !== -1 ? Quickshell.env("HQF_MODE") : "region"
+    // HQF_MODE=screen|allCombined|allSeparate captures straight away, with no
+    // click needed. Any actions from HQF_ACTION still apply. The overlay opens
+    // in region mode underneath, which is never seen.
+    readonly property string instantCapture: ["screen", "allCombined", "allSeparate"].indexOf(Quickshell.env("HQF_MODE")) !== -1 ? Quickshell.env("HQF_MODE") : ""
+    property bool instantFired: false
     property var modes: ["lens", "edit", "region", "window", "temp", "share", "ocr"]
     // One-shot capture buttons shown in the ControlBar (after "window").
     property var actions: ["screen", "allCombined", "allSeparate"]
@@ -194,6 +199,36 @@ Scope {
         // meanwhile. grim has run by then (it starts at 100ms, this is 300ms).
         if (root.editActive || root.shareActive || root.lensActive || root.ocrActive)
             hideOverlaysTimer.start();
+    }
+
+    // Runs the HQF_MODE instant capture once every monitor has its frozen
+    // frame. Called each time an overlay becomes ready; only the last call fires.
+    function runInstantCapture() {
+        if (root.instantCapture === "" || root.instantFired || root.capturing)
+            return ;
+
+        const overlays = overlayVariants.instances;
+        let focused = null;
+        for (let i = 0; i < overlays.length; i++) {
+            const w = overlays[i];
+            if (!w || !w.isReady)
+                return ;
+
+            if (w.isFocused)
+                focused = w;
+
+        }
+        if (overlays.length === 0)
+            return ;
+
+        focused = focused || overlays[0];
+        root.instantFired = true;
+        if (root.instantCapture === "screen")
+            saveScreenshot(0, 0, focused.modelData.width, focused.modelData.height, focused.modelData.name);
+        else if (root.instantCapture === "allCombined")
+            captureAllCombined();
+        else
+            captureAllSeparate();
     }
 
     function captureAllCombined() {
@@ -489,6 +524,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             targetScreen: modelData
             visible: root.overlaysVisible
+            onIsReadyChanged: root.runInstantCapture()
             Component.onCompleted: {
                 if (isFocused)
                     cursorPosProcess.running = true;

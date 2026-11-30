@@ -129,10 +129,12 @@
             mkdir -p $out/share/hyprquickframe
             cp -r . $out/share/hyprquickframe/
 
-            mkdir -p $out/bin
-            makeWrapper ${pkgs.quickshell}/bin/quickshell $out/bin/hyprquickframe-plus \
+            # The CLI launcher (bin/hyprquickframe-plus) is the same script
+            # non-Nix users run. Point it at the store copy and the runtime tools.
+            install -Dm755 bin/hyprquickframe-plus $out/bin/hyprquickframe-plus
+            wrapProgram $out/bin/hyprquickframe-plus \
               --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs)} \
-              --add-flags "-c $out/share/hyprquickframe -n"
+              --set HQF_DIR $out/share/hyprquickframe
 
             runHook postInstall
           '';
