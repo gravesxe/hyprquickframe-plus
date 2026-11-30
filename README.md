@@ -44,13 +44,13 @@ All new actions are keyboard-driven and can be pre-selected via environment vari
 * `w`: Window Mode
 * `s`: Full Screen Capture
 * `a`: All monitors, combined into one image
-* `Shift+A`: All monitors, one image per monitor
+* `shift + a`: All monitors, one image per monitor
 * `e`: Toggle Edit Mode
 * `t`: Toggle Temp Mode
 * `k`: Toggle KDE Share
 * `l`: Toggle Google Lens
 * `o`: Toggle OCR (extract text)
-* `Esc,q`: Quit
+* `esc or q`: Quit
 
 Every option is also in the bar at the bottom of the screen. A turned-on action pops out of the bar as a coloured pill; click the pill to turn it off. Hover a named tab to see its key. Hover an icon-only button or pill: after 1 second its name and key appear above it, and after 2 seconds the tooltip grows to explain what it does.
 
