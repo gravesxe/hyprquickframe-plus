@@ -36,8 +36,32 @@ Scope {
     property bool shareActive: envActions.indexOf("share") !== -1
     property bool lensActive: envActions.indexOf("lens") !== -1
     property bool ocrActive: envActions.indexOf("ocr") !== -1
+    // File type: an ImageMagick coder name (PNG, JPEG, WEBP, ...) or ASK.
+    // Default for every run: HQF_FORMAT (--format) > [save] format in
+    // config.toml (JPEG if unset). Nothing is remembered between runs.
+    readonly property string configuredFormat: normaliseFormat(Quickshell.env("HQF_FORMAT") || theme.saveFormat)
+    readonly property bool askFormat: configuredFormat === "ASK"
+    // Picked for this screenshot (button above the bar, or F). Each run is
+    // one screenshot, so the next run starts from the default again.
+    property string chosenFormat: ""
+    readonly property string saveFormat: chosenFormat || (askFormat ? "JPEG" : configuredFormat)
+    // The picker's grid: the most common still-image formats. Anything else
+    // ImageMagick writes still works from config.toml or --format.
+    readonly property var pickerFormats: ["PNG", "JPEG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
+    readonly property int pickerColumns: 5
+    // Formats the local ImageMagick can write (filled by formatProbe).
+    // Empty = unknown, so the picker allows all.
+    property var writableFormats: []
+    // The picker is open: from the File type button, or before a capture
+    // with format = "ask" (then pendingCapture holds { images, dir }).
+    property bool picking: false
+    property var pendingCapture: null
+    property int pickerIndex: 0
     property int connectivityStatus: 0
     property string lastSavedPath: ""
+    // lastSavedPath without its extension: if the format can't be written,
+    // the pipeline saves "<base>.png" instead.
+    property string lastSavedBase: ""
     property string lastTimestamp: ""
     // Mirrors ControlBar.targetMenuWidth: 100px per expanded tab, 44px per action + 20px divider.
     readonly property real targetMenuWidth: (modes.length - (editActive ? 1 : 0) - (tempActive ? 1 : 0) - (shareActive ? 1 : 0) - (lensActive ? 1 : 0) - (ocrActive ? 1 : 0)) * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
@@ -47,6 +71,135 @@ Scope {
 
     function shellEscape(s) {
         return "'" + s.replace(/'/g, "'\\''") + "'";
+    }
+
+    // "jpg" -> "JPEG", ".webp" -> "WEBP", "ask" -> "ASK". Empty, or anything
+    // that is not a plain coder name, falls back to JPEG.
+    function normaliseFormat(f) {
+        let s = String(f || "").trim().replace(/^\./, "").toUpperCase();
+        if (s === "")
+            return "JPEG";
+
+        if (s === "JPG")
+            return "JPEG";
+
+        if (s === "TIF")
+            return "TIFF";
+
+        if (!/^[A-Z0-9]+$/.test(s)) {
+            console.warn("HyprQuickFrame: unknown save format", f, "- using JPEG");
+            return "JPEG";
+        }
+        return s;
+    }
+
+    // File extension for a coder name.
+    function formatExt(f) {
+        return f === "JPEG" ? "jpg" : f.toLowerCase();
+    }
+
+    // MIME type offered on the clipboard for a coder name.
+    function formatMime(f) {
+        const known = {
+            "PNG": "image/png",
+            "JPEG": "image/jpeg",
+            "WEBP": "image/webp",
+            "AVIF": "image/avif",
+            "JXL": "image/jxl",
+            "HEIC": "image/heic",
+            "GIF": "image/gif",
+            "BMP": "image/bmp",
+            "TIFF": "image/tiff",
+            "QOI": "image/qoi",
+            "JP2": "image/jp2",
+            "TGA": "image/x-tga",
+            "ICO": "image/vnd.microsoft.icon",
+            "PSD": "image/vnd.adobe.photoshop",
+            "EXR": "image/x-exr",
+            "HDR": "image/vnd.radiance",
+            "DDS": "image/vnd-ms.dds",
+            "PPM": "image/x-portable-pixmap",
+            "PCX": "image/vnd.zbrush.pcx",
+            "XPM": "image/x-xpixmap"
+        };
+        return known[f] || ("image/x-" + f.toLowerCase());
+    }
+
+    function pickerCanWrite(i) {
+        return i >= 0 && i < pickerFormats.length && (writableFormats.length === 0 || writableFormats.indexOf(pickerFormats[i]) !== -1);
+    }
+
+    // Move the picker highlight, skipping formats that can't be written.
+    function pickerMove(step) {
+        let i = pickerIndex;
+        for (let n = 0; n < pickerFormats.length; n++) {
+            i = (i + step + pickerFormats.length) % pickerFormats.length;
+            if (pickerCanWrite(i)) {
+                pickerIndex = i;
+                return ;
+            }
+        }
+    }
+
+    // Open the picker on the current format. With images/dir it runs that
+    // capture once a format is chosen (format = "ask").
+    function openPicker(images, dir) {
+        const cur = pickerFormats.indexOf(saveFormat);
+        pickerIndex = pickerCanWrite(cur) ? cur : 0;
+        if (!pickerCanWrite(pickerIndex))
+            pickerMove(1);
+
+        pendingCapture = images ? {
+            "images": images,
+            "dir": dir
+        } : null;
+        picking = true;
+    }
+
+    function pickFormat(i) {
+        if (!picking || !pickerCanWrite(i))
+            return ;
+
+        const p = pendingCapture;
+        chosenFormat = pickerFormats[i];
+        pendingCapture = null;
+        picking = false;
+        if (p)
+            startCapture(p.images, p.dir);
+
+    }
+
+    // Escape in the picker: close it, back to selecting. An instant capture
+    // (--screen, --all, ...) waiting on it has nothing to go back to: quit.
+    function cancelPick() {
+        const waiting = pendingCapture !== null;
+        pendingCapture = null;
+        picking = false;
+        if (waiting && instantCapture !== "")
+            Qt.quit();
+
+    }
+
+    // Every capture source ends here. images: [{ grim, base, focused }], base
+    // being the target path in ~/Pictures/Screenshots without an extension.
+    // With format = "ask" the picker opens first (Temp too: the clipboard
+    // gets the chosen format).
+    function startCapture(images, dir) {
+        if (askFormat && !chosenFormat) {
+            openPicker(images, dir);
+            return ;
+        }
+        const ext = formatExt(saveFormat);
+        let focusedBase = images[0].base;
+        for (let i = 0; i < images.length; i++) {
+            images[i].dest = images[i].base + "." + ext;
+            if (images[i].focused)
+                focusedBase = images[i].base;
+
+        }
+        lastSavedBase = tempActive ? "" : focusedBase;
+        lastSavedPath = tempActive ? "" : focusedBase + "." + ext;
+        runCapture(buildPipeline(images, dir));
     }
 
     function allScreensRect() {
@@ -110,13 +263,15 @@ Scope {
     // The one capture pipeline, used by every capture source.
     // images: [{ grim, dest, focused }]
     //   grim:    grim source arguments, already shell-escaped ("-g '...'", "-o '...'")
-    //   dest:    target file in ~/Pictures/Screenshots (ignored with temp)
+    //   dest:    target file in ~/Pictures/Screenshots (ignored with temp),
+    //            with the extension of root.saveFormat (set by startCapture)
     //   focused: the image that goes to the clipboard, Lens and OCR
     // Steps, per produced image:
     //   1 capture  into the scratch dir as "$hqf_dir/<i>.png" (every image first: one frozen moment)
     //   2 edit     satty, one image at a time; keeps what the user saved or copied, Escape drops the image
-    //   3 copy     focused image to the clipboard
-    //   4 save     copy to ~/Pictures/Screenshots, unless temp
+    //   3 copy     focused image to the clipboard, in root.saveFormat
+    //   4 save     to ~/Pictures/Screenshots in root.saveFormat, unless temp
+    //              (both convert with ImageMagick once, via hqf_conv)
     //   5 share    KDE Connect
     //   6 lens     focused image only
     //   7 ocr      focused image only (replaces the clipboard image with text)
@@ -133,7 +288,8 @@ Scope {
                 break;
             }
         }
-        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && root.ocrActive ? 1 : ""}`];
+        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && root.ocrActive ? 1 : ""}`,
+            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
         s.push(`[ "$hqf_ncap" -gt 0 ] || exit 1`);
@@ -159,12 +315,11 @@ Scope {
             s.push(`if hqf_has ${focus}; then hqf_ocr "$(hqf_path ${focus})"; fi`);
         if (gradia) {
             // gradia edits the saved file itself; no notification (old behaviour)
+            // The saved file is dest, or base.png if the type couldn't be written
             for (let i = 0; i < images.length; i++) {
-                const e = shellEscape(images[i].dest);
-                if (multi)
-                    s.push(`if [ -f ${e} ]; then gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}; fi`);
-                else
-                    s.push(`if [ -f ${e} ]; then hyprctl dispatch exec -- "gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}"; fi`);
+                const paths = [images[i].dest, images[i].base + ".png"].map((f) => shellEscape(f));
+                const open = paths.map((e) => multi ? `gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}` : `hyprctl dispatch exec -- "gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}"`);
+                s.push(`if [ -f ${paths[0]} ]; then ${open[0]}; elif [ -f ${paths[1]} ]; then ${open[1]}; fi`);
             }
         } else {
             s.push("hqf_notify");
@@ -175,19 +330,17 @@ Scope {
     }
 
     function saveScreenshot(x, y, width, height, screenName) {
-        if (root.capturing)
+        if (root.capturing || root.picking)
             return ;
 
         const dir = screenshotsDir();
         const timestamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd_hh-mm-ss");
-        const dest = `${dir}/screenshot-${timestamp}.png`;
         root.lastTimestamp = timestamp;
-        root.lastSavedPath = root.tempActive ? "" : dest;
-        runCapture(buildPipeline([{
+        startCapture([{
             "grim": "-g " + shellEscape(grimGeometry(x, y, width, height, screenName)),
-            "dest": dest,
+            "base": `${dir}/screenshot-${timestamp}`,
             "focused": true
-        }], dir));
+        }], dir);
     }
 
     function runCapture(cmd) {
@@ -240,7 +393,7 @@ Scope {
     // opens them one by one. With temp they stay in the scratch dir (shared
     // one by one); the clipboard, Lens and OCR get the focused monitor.
     function captureAllSeparate() {
-        if (root.capturing)
+        if (root.capturing || root.picking)
             return ;
 
         const dir = screenshotsDir();
@@ -256,7 +409,7 @@ Scope {
             // -o grabs the whole output at its own scale
             images.push({
                 "grim": "-o " + shellEscape(s.name),
-                "dest": `${dir}/screenshot-${timestamp}-${s.name}.png`,
+                "base": `${dir}/screenshot-${timestamp}-${s.name}`,
                 "focused": false
             });
         }
@@ -265,8 +418,7 @@ Scope {
 
         images[focusedIndex].focused = true;
         root.lastTimestamp = timestamp;
-        root.lastSavedPath = root.tempActive ? "" : images[focusedIndex].dest;
-        runCapture(buildPipeline(images, dir));
+        startCapture(images, dir);
     }
 
     // Private 0700 dir on tmpfs ($XDG_RUNTIME_DIR), removed when the script ends.
@@ -317,9 +469,13 @@ Scope {
     // hqf_linger waits a moment before the EXIT trap deletes the dir.
     readonly property string pipelineFns: `
 hqf_ncap=0; hqf_nsaved=0; hqf_nshared=0; hqf_copied=; hqf_save_err=; hqf_dev=
-hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=
+hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=; hqf_fmt_err=
 hqf_has() { [ -s "$hqf_dir/$1.png" ]; }
-hqf_path() { if [ -s "$hqf_dir/$1.out" ]; then cat "$hqf_dir/$1.out"; else printf '%s' "$hqf_dir/$1.png"; fi; }
+hqf_path() {
+    if [ -s "$hqf_dir/$1.out" ]; then cat "$hqf_dir/$1.out"
+    elif [ -s "$(hqf_conv_path "$1")" ]; then hqf_conv_path "$1"
+    else printf '%s' "$hqf_dir/$1.png"; fi
+}
 hqf_capture() {
     hqf_i=$1; shift
     if timeout 5 grim -l 1 "$@" "$hqf_dir/$hqf_i.png"; then hqf_ncap=$((hqf_ncap + 1)); else rm -f "$hqf_dir/$hqf_i.png"; return 1; fi
@@ -337,16 +493,47 @@ hqf_edit() {
 }
 hqf_copy() {
     hqf_has "$1" || return 0
-    if wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
+    if hqf_conv "$1"; then wl-copy --type "$hqf_mime" < "$(hqf_conv_path "$1")" && hqf_copied=1
+    elif wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
 }
+# hqf_convert SRC DST: write SRC in format $hqf_fmt with ImageMagick 7
+# (magick) or 6 (convert). The "FMT:" prefix picks the coder, whatever the
+# file is called. Fails if no ImageMagick is installed.
+hqf_im=
+hqf_convert() {
+    [ -n "$hqf_im" ] || hqf_im=$(command -v magick || command -v convert) || return 1
+    if [ "$hqf_quality" -gt 0 ]; then timeout 60 "$hqf_im" "$1" -quality "$hqf_quality" "$hqf_fmt:$2"
+    else timeout 60 "$hqf_im" "$1" "$hqf_fmt:$2"; fi
+}
+# hqf_conv I: convert image I (after editing) to $hqf_fmt, once; later calls
+# reuse the result. Fails for PNG (nothing to do) and when the format can't
+# be written; then callers use the PNG and hqf_fmt_err tells the user.
+hqf_conv_path() { printf '%s' "$hqf_dir/conv-$1.$hqf_ext"; }
+hqf_conv() {
+    [ "$hqf_fmt" != PNG ] || return 1
+    [ ! -e "$hqf_dir/$1.convfail" ] || return 1
+    [ ! -s "$(hqf_conv_path "$1")" ] || return 0
+    if hqf_convert "$hqf_dir/$1.png" "$hqf_dir/$1.tmp" >/dev/null 2>&1 && [ -s "$hqf_dir/$1.tmp" ]; then
+        mv -f "$hqf_dir/$1.tmp" "$(hqf_conv_path "$1")"; return 0
+    fi
+    rm -f "$hqf_dir/$1.tmp"; : > "$hqf_dir/$1.convfail"; hqf_fmt_err=1; return 1
+}
+# hqf_save I DEST: save image I as DEST in $hqf_fmt. If the format can't be
+# written, saves "<DEST minus extension>.png" instead.
 hqf_save() {
     hqf_has "$1" || return 0
-    if mkdir -p "$(dirname -- "$2")" && cp -f "$hqf_dir/$1.png" "$2"; then
-        printf '%s' "$2" > "$hqf_dir/$1.out"; hqf_nsaved=$((hqf_nsaved + 1))
+    mkdir -p "$(dirname -- "$2")" || { hqf_save_err=1; return 0; }
+    if hqf_conv "$1"; then hqf_src=$(hqf_conv_path "$1"); hqf_dest=$2
+    elif [ "$hqf_fmt" = PNG ]; then hqf_src="$hqf_dir/$1.png"; hqf_dest=$2
+    else hqf_src="$hqf_dir/$1.png"; hqf_dest="\${2%.*}.png"; fi
+    if cp -f "$hqf_src" "$hqf_dest"; then
+        printf '%s' "$hqf_dest" > "$hqf_dir/$1.out"; hqf_nsaved=$((hqf_nsaved + 1))
     else hqf_save_err=1; fi
 }
 hqf_share() {
     hqf_has "$1" || return 0
+    # With temp nothing is saved: send the image in the chosen type anyway
+    hqf_conv "$1" || :
     if [ -z "$hqf_dev" ]; then
         hqf_dev=$(timeout 5 kdeconnect-cli -a --id-only 2>/dev/null | head -n 1)
         [ -n "$hqf_dev" ] || hqf_dev=none
@@ -372,6 +559,10 @@ hqf_notify() {
     hqf_title=; hqf_body=
     if [ "$hqf_nsaved" -gt 1 ]; then hqf_title="$hqf_nsaved Screenshots Saved"; hqf_note "Saved to $hqf_pics"
     elif [ "$hqf_nsaved" -eq 1 ]; then hqf_title="Screenshot Saved"; hqf_note "Saved to $hqf_pics"; fi
+    if [ "$hqf_fmt" != PNG ] && { [ "$hqf_nsaved" -gt 0 ] || { [ -n "$hqf_copied" ] && [ -z "$hqf_ocr_ok" ]; }; }; then
+        if [ -n "$hqf_fmt_err" ]; then hqf_note "PNG used: ImageMagick could not write $hqf_fmt"
+        else hqf_note "File type: $hqf_ext"; fi
+    fi
     if [ -n "$hqf_save_err" ]; then hqf_note "Could not save to $hqf_pics"; fi
     # OCR already showed its own "Text copied" preview, and the image is no
     # longer on the clipboard, so say nothing about the clipboard here
@@ -455,7 +646,8 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             } else if (root.theme.postSaveHook && root.lastSavedPath) {
                 // Edit may end without a file (satty closed with Escape):
                 // only run the hook if the screenshot was really written.
-                savedFileCheck.command = ["test", "-f", root.lastSavedPath];
+                // Exit 0: saved as asked. 3: saved as PNG (format fallback).
+                savedFileCheck.command = ["sh", "-c", 'if [ -f "$1" ]; then exit 0; elif [ -f "$2" ]; then exit 3; else exit 1; fi', "sh", root.lastSavedPath, root.lastSavedBase + ".png"];
                 savedFileCheck.running = true;
                 return ;
             }
@@ -485,7 +677,10 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
         running: false
         onExited: (code) => {
-            if (code === 0)
+            if (code === 3)
+                root.lastSavedPath = root.lastSavedBase + ".png";
+
+            if (code === 0 || code === 3)
                 root.runPostSaveHook();
 
             Qt.quit();
@@ -499,6 +694,33 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
         onExited: (code) => {
             root.connectivityStatus = (code === 0 ? 1 : 2);
         }
+    }
+
+    // Which formats the local ImageMagick can write, for the picker.
+    // `magick -list format` lines look like "     WEBP* rw+   WebP Image Format"
+    // (ImageMagick 6 adds a module column: "     PNG* PNG       rw-   ...").
+    Process {
+        id: formatProbe
+
+        running: true
+        command: ["sh", "-c", "magick -list format 2>/dev/null || convert -list format 2>/dev/null"]
+
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = [];
+                for (const line of this.text.split("\n")) {
+                    const m = line.match(/^\s*([A-Za-z0-9-]+)\*?\s+(?:\S+\s+)?[r-]w[+-]\s/);
+                    if (m)
+                        out.push(m[1].toUpperCase());
+
+                }
+                root.writableFormats = out;
+                if (!root.pickerCanWrite(root.pickerIndex))
+                    root.pickerMove(1);
+
+            }
+        }
+
     }
 
     Variants {
@@ -555,24 +777,61 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequences: ["Escape", "q"]
-                onActivated: Qt.quit()
+                onActivated: {
+                    if (root.picking)
+                        root.cancelPick();
+                    else
+                        Qt.quit();
+                }
+            }
+
+            // "Save as" picker keys. Here, not in FormatPicker: keyboard focus
+            // may be on another monitor's overlay than the one showing it.
+            Shortcut {
+                sequences: ["Left", "Backtab"]
+                enabled: root.picking
+                onActivated: root.pickerMove(-1)
+            }
+
+            Shortcut {
+                sequences: ["Right", "Tab"]
+                enabled: root.picking
+                onActivated: root.pickerMove(1)
+            }
+
+            Shortcut {
+                sequence: "Up"
+                enabled: root.picking
+                onActivated: root.pickerMove(-root.pickerColumns)
+            }
+
+            Shortcut {
+                sequence: "Down"
+                enabled: root.picking
+                onActivated: root.pickerMove(root.pickerColumns)
+            }
+
+            Shortcut {
+                sequences: ["Return", "Enter", "Space"]
+                enabled: root.picking
+                onActivated: root.pickFormat(root.pickerIndex)
             }
 
             Shortcut {
                 sequence: "r"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.mode = "region"
             }
 
             Shortcut {
                 sequence: "w"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.mode = "window"
             }
 
             Shortcut {
                 sequence: "s"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: {
                     let targetMon = overlay.modelData;
                     if (root.activeScreenName && root.activeScreenName !== targetMon.name) {
@@ -590,31 +849,31 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "a"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.captureAllCombined()
             }
 
             Shortcut {
                 sequence: "Shift+A"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.captureAllSeparate()
             }
 
             Shortcut {
                 sequence: "e"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.editActive = !root.editActive
             }
 
             Shortcut {
                 sequence: "t"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.tempActive = !root.tempActive
             }
 
             Shortcut {
                 sequence: "k"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: {
                     root.shareActive = !root.shareActive;
                     if (root.shareActive && !connectivityProcess.running && root.connectivityStatus !== 0)
@@ -625,20 +884,28 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "l"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.lensActive = !root.lensActive
             }
 
             Shortcut {
                 sequence: "o"
-                enabled: !root.capturing
+                enabled: !root.capturing && !root.picking
                 onActivated: root.ocrActive = !root.ocrActive
+            }
+
+            Shortcut {
+                sequence: "f"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.openPicker()
             }
 
             RegionSelector {
                 id: regionSelector
 
                 visible: root.mode === "region" && overlay.isReady && !root.capturing
+                // The picker is up on one monitor: no new selection on the others
+                enabled: !root.picking
                 anchors.fill: parent
                 selection: regionSelection
                 // Lens/share send the capture away (and ocr replaces the clipboard):
@@ -661,6 +928,8 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 id: windowSelector
 
                 visible: root.mode === "window" && !root.capturing
+                // The picker is up on one monitor: no new selection on the others
+                enabled: !root.picking
                 anchors.fill: parent
                 monitor: overlay.hyprMonitor
                 dimOpacity: overlay.themeRef.dimOpacity
@@ -675,7 +944,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             ControlBar {
                 id: segmentedControl
 
-                visible: overlay.isFocused && overlay.isReady && !root.capturing
+                visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
                 modes: root.modes
                 actions: root.actions
                 mode: root.mode
@@ -743,7 +1012,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tipKey: "E"
                 tipText: "Each capture opens in " + (overlay.themeRef.annotationTool === "gradia" ? "gradia" : "satty") + " first. Copy or save there to keep it. Click to turn off."
 
-                visible: overlay.isFocused && !root.capturing
+                visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.editActive
                 icon: "" // "󰏫"
                 imageSource: Qt.resolvedUrl("assets/icons/edit.svg")
@@ -766,7 +1035,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tipKey: "L"
                 tipText: "Opens Google Lens in your browser with the capture on the clipboard; press Ctrl+V there. Click to turn off."
 
-                visible: overlay.isFocused && !root.capturing
+                visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.lensActive
                 icon: ""
                 imageSource: Qt.resolvedUrl("assets/icons/lens.svg")
@@ -789,7 +1058,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tipKey: "T"
                 tipText: "Copy only: nothing is kept in ~/Pictures. Click to turn off."
 
-                visible: overlay.isFocused && !root.capturing
+                visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.tempActive
                 icon: "" // "󰏫"
                 imageSource: Qt.resolvedUrl("assets/icons/temp.svg")
@@ -812,7 +1081,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tipKey: "K"
                 tipText: "Sends each capture to your phone with KDE Connect." + (root.connectivityStatus === 2 ? " No reachable device right now." : "") + " Click to turn off."
 
-                visible: overlay.isFocused && !root.capturing
+                visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.shareActive
                 icon: ""
                 imageSource: root.connectivityStatus === 2 ? Qt.resolvedUrl("assets/icons/share-error.svg") : Qt.resolvedUrl("assets/icons/share.svg")
@@ -844,7 +1113,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tipKey: "O"
                 tipText: "Copies the text in the capture to the clipboard (" + (overlay.themeRef.ocrModel || "deepseek-ocr:3b") + "). Click to turn off."
 
-                visible: overlay.isFocused && !root.capturing
+                visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.ocrActive
                 icon: ""
                 imageSource: Qt.resolvedUrl("assets/icons/ocr.svg")
@@ -859,13 +1128,43 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onClicked: root.ocrActive = false
             }
 
+            FileTypeButton {
+                visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
+                theme: overlay.themeRef
+                label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
+                anchors.horizontalCenter: segmentedControl.horizontalCenter
+                anchors.bottom: segmentedControl.top
+                anchors.bottomMargin: 12
+                onClicked: root.openPicker()
+            }
+
+            FormatPicker {
+                anchors.fill: parent
+                z: 100
+                visible: root.picking && overlay.isFocused
+                title: root.pendingCapture ? "Save as" : "File type for this screenshot"
+                theme: overlay.themeRef
+                formats: root.pickerFormats
+                writable: root.writableFormats
+                columns: root.pickerColumns
+                index: root.pickerIndex
+                onHovered: (i) => {
+                    root.pickerIndex = i;
+                }
+                onChosen: (i) => {
+                    root.pickFormat(i);
+                }
+                onCancelled: root.cancelPick()
+            }
+
             // Pointer tracking for the whole overlay. Attached to the window's
             // content item (the parent of everything), NOT a full-screen item on
             // top: on Qt 6 an item on top with a HoverHandler swallows hover, so
             // the bar's buttons would only notice the mouse on click.
             HoverHandler {
                 parent: overlay.contentItem
-                enabled: !root.capturing
+                // Frozen while picking, so the picker stays on its monitor
+                enabled: !root.capturing && !root.picking
                 onPointChanged: {
                     root.activeScreenName = overlay.modelData.name;
                     if (root.mode === "region" && !regionSelector.pressed) {

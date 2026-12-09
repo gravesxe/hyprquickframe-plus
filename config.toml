@@ -65,6 +65,20 @@ apiKeyEnv = ""
 # Seconds before giving up (first run loads the model, so allow time)
 timeout = 120
 
+[save]
+# Default file type for saved screenshots and the clipboard (Temp too).
+# Any type your ImageMagick can write: "jpeg", "png", "webp", "avif", "jxl",
+# "heic", "qoi", "tiff", "bmp", ... (run `magick -list format`; a "w" in the
+# Mode column means it can write it). "ask" shows the picker before each capture.
+# The File type button (or F) in the overlay changes the type for that one
+# screenshot only; the next one starts from this default again.
+# If a type can't be written (missing codec, image too big for ICO, ...),
+# PNG is used instead and the notification says so. Lens and OCR always use PNG.
+format = "jpeg"
+# Quality for lossy types (jpeg, webp, avif, jxl, heic, ...), 1-100.
+# 0 = ImageMagick's default for that type.
+quality = 0
+
 [hooks]
 # Command to run after a screenshot is saved (leave empty to disable)
 # Placeholders: %f = full path, %n = filename, %d = directory, %t = timestamp
