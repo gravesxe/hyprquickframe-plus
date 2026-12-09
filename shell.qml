@@ -73,8 +73,8 @@ Scope {
         return "'" + s.replace(/'/g, "'\\''") + "'";
     }
 
-    // "jpg" -> "JPEG", ".webp" -> "WEBP", "ask" -> "ASK". Anything that is not a
-    // plain coder name falls back to PNG.
+    // "jpg" -> "JPEG", ".webp" -> "WEBP", "ask" -> "ASK". Empty, or anything
+    // that is not a plain coder name, falls back to JPEG.
     function normaliseFormat(f) {
         let s = String(f || "").trim().replace(/^\./, "").toUpperCase();
         if (s === "")
@@ -315,12 +315,11 @@ Scope {
             s.push(`if hqf_has ${focus}; then hqf_ocr "$(hqf_path ${focus})"; fi`);
         if (gradia) {
             // gradia edits the saved file itself; no notification (old behaviour)
+            // The saved file is dest, or base.png if the type couldn't be written
             for (let i = 0; i < images.length; i++) {
-                const e = shellEscape(images[i].dest);
-                if (multi)
-                    s.push(`if [ -f ${e} ]; then gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}; fi`);
-                else
-                    s.push(`if [ -f ${e} ]; then hyprctl dispatch exec -- "gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}"; fi`);
+                const paths = [images[i].dest, images[i].base + ".png"].map((f) => shellEscape(f));
+                const open = paths.map((e) => multi ? `gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}` : `hyprctl dispatch exec -- "gradia ${e} || flatpak run be.alexandervanhee.gradia ${e}"`);
+                s.push(`if [ -f ${paths[0]} ]; then ${open[0]}; elif [ -f ${paths[1]} ]; then ${open[1]}; fi`);
             }
         } else {
             s.push("hqf_notify");
@@ -533,6 +532,8 @@ hqf_save() {
 }
 hqf_share() {
     hqf_has "$1" || return 0
+    # With temp nothing is saved: send the image in the chosen type anyway
+    hqf_conv "$1" || :
     if [ -z "$hqf_dev" ]; then
         hqf_dev=$(timeout 5 kdeconnect-cli -a --id-only 2>/dev/null | head -n 1)
         [ -n "$hqf_dev" ] || hqf_dev=none
