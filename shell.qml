@@ -36,27 +36,28 @@ Scope {
     property bool shareActive: envActions.indexOf("share") !== -1
     property bool lensActive: envActions.indexOf("lens") !== -1
     property bool ocrActive: envActions.indexOf("ocr") !== -1
-    // Save format: an ImageMagick coder name (PNG, JPEG, WEBP, ...) or ASK.
-    // HQF_FORMAT (the launcher's --format) wins over [save] format.
-    readonly property string configuredFormat: normaliseFormat(Quickshell.env("HQF_FORMAT") || theme.saveFormat)
+    // File type: an ImageMagick coder name (PNG, JPEG, WEBP, ...) or ASK.
+    // Order: HQF_FORMAT (--format, this run only) > the default picked with
+    // the File type button (kept in stateDir) > [save] format in config.toml.
+    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/hyprquickframe-plus"
+    property string guiFormat: ""
+    readonly property string configuredFormat: normaliseFormat(Quickshell.env("HQF_FORMAT") || guiFormat || theme.saveFormat)
     readonly property bool askFormat: configuredFormat === "ASK"
-    // Set by the "Save as" picker.
+    // Picked in this run (button above the bar, or F); beats even --format.
     property string chosenFormat: ""
-    readonly property string saveFormat: chosenFormat || (askFormat ? "PNG" : configuredFormat)
+    readonly property string saveFormat: chosenFormat || (askFormat ? "JPEG" : configuredFormat)
     // The picker's grid: the most common still-image formats. Anything else
     // ImageMagick writes still works from config.toml or --format.
     readonly property var pickerFormats: ["PNG", "JPEG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
     readonly property int pickerColumns: 5
-    // Formats the local ImageMagick can write (filled by formatProbe when
-    // the picker is in use). Empty = unknown, so the picker allows all.
+    // Formats the local ImageMagick can write (filled by formatProbe).
+    // Empty = unknown, so the picker allows all.
     property var writableFormats: []
-    // A capture waiting for the picker: { images, dir }.
+    // The picker is open: from the File type button, or before a capture
+    // with format = "ask" (then pendingCapture holds { images, dir }).
+    property bool picking: false
     property var pendingCapture: null
-    readonly property bool picking: pendingCapture !== null
     property int pickerIndex: 0
-    // Last format picked, so the picker opens on it next time.
-    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/hyprquickframe-plus"
-    property string lastPickedFormat: ""
     property int connectivityStatus: 0
     property string lastSavedPath: ""
     // lastSavedPath without its extension: if the format can't be written,
@@ -78,7 +79,7 @@ Scope {
     function normaliseFormat(f) {
         let s = String(f || "").trim().replace(/^\./, "").toUpperCase();
         if (s === "")
-            return "PNG";
+            return "JPEG";
 
         if (s === "JPG")
             return "JPEG";
@@ -87,8 +88,8 @@ Scope {
             return "TIFF";
 
         if (!/^[A-Z0-9]+$/.test(s)) {
-            console.warn("HyprQuickFrame: unknown save format", f, "- using PNG");
-            return "PNG";
+            console.warn("HyprQuickFrame: unknown save format", f, "- using JPEG");
+            return "JPEG";
         }
         return s;
     }
@@ -96,6 +97,33 @@ Scope {
     // File extension for a coder name.
     function formatExt(f) {
         return f === "JPEG" ? "jpg" : f.toLowerCase();
+    }
+
+    // MIME type offered on the clipboard for a coder name.
+    function formatMime(f) {
+        const known = {
+            "PNG": "image/png",
+            "JPEG": "image/jpeg",
+            "WEBP": "image/webp",
+            "AVIF": "image/avif",
+            "JXL": "image/jxl",
+            "HEIC": "image/heic",
+            "GIF": "image/gif",
+            "BMP": "image/bmp",
+            "TIFF": "image/tiff",
+            "QOI": "image/qoi",
+            "JP2": "image/jp2",
+            "TGA": "image/x-tga",
+            "ICO": "image/vnd.microsoft.icon",
+            "PSD": "image/vnd.adobe.photoshop",
+            "EXR": "image/x-exr",
+            "HDR": "image/vnd.radiance",
+            "DDS": "image/vnd-ms.dds",
+            "PPM": "image/x-portable-pixmap",
+            "PCX": "image/vnd.zbrush.pcx",
+            "XPM": "image/x-xpixmap"
+        };
+        return known[f] || ("image/x-" + f.toLowerCase());
     }
 
     function pickerCanWrite(i) {
@@ -114,13 +142,19 @@ Scope {
         }
     }
 
+    // Open the picker on the current format. With images/dir it runs that
+    // capture once a format is chosen (format = "ask").
     function openPicker(images, dir) {
-        const last = pickerFormats.indexOf(lastPickedFormat);
-        pickerIndex = pickerCanWrite(last) ? last : 0;
-        pendingCapture = {
+        const cur = pickerFormats.indexOf(saveFormat);
+        pickerIndex = pickerCanWrite(cur) ? cur : 0;
+        if (!pickerCanWrite(pickerIndex))
+            pickerMove(1);
+
+        pendingCapture = images ? {
             "images": images,
             "dir": dir
-        };
+        } : null;
+        picking = true;
     }
 
     function pickFormat(i) {
@@ -129,25 +163,45 @@ Scope {
 
         const p = pendingCapture;
         chosenFormat = pickerFormats[i];
+        // Also the new default for later runs, over config.toml
+        guiFormat = chosenFormat;
+        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/file-type"', "sh", stateDir, chosenFormat]);
         pendingCapture = null;
-        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/last-format"', "sh", stateDir, chosenFormat]);
-        startCapture(p.images, p.dir);
+        picking = false;
+        if (p)
+            startCapture(p.images, p.dir);
+
     }
 
-    // Escape in the picker: back to selecting. An instant capture
-    // (--screen, --all, ...) has nothing to go back to, so it quits.
+    // Forget the picked default: config.toml decides again. The picker stays
+    // open on the config's type.
+    function resetFormat() {
+        guiFormat = "";
+        chosenFormat = "";
+        Quickshell.execDetached(["rm", "-f", stateDir + "/file-type"]);
+        const cur = pickerFormats.indexOf(saveFormat);
+        if (pickerCanWrite(cur))
+            pickerIndex = cur;
+
+    }
+
+    // Escape in the picker: close it, back to selecting. An instant capture
+    // (--screen, --all, ...) waiting on it has nothing to go back to: quit.
     function cancelPick() {
+        const waiting = pendingCapture !== null;
         pendingCapture = null;
-        if (instantCapture !== "")
+        picking = false;
+        if (waiting && instantCapture !== "")
             Qt.quit();
 
     }
 
     // Every capture source ends here. images: [{ grim, base, focused }], base
     // being the target path in ~/Pictures/Screenshots without an extension.
-    // With format = "ask" the picker opens first (not with Temp: nothing is saved).
+    // With format = "ask" the picker opens first (Temp too: the clipboard
+    // gets the chosen format).
     function startCapture(images, dir) {
-        if (askFormat && !chosenFormat && !tempActive) {
+        if (askFormat && !chosenFormat) {
             openPicker(images, dir);
             return ;
         }
@@ -231,8 +285,9 @@ Scope {
     // Steps, per produced image:
     //   1 capture  into the scratch dir as "$hqf_dir/<i>.png" (every image first: one frozen moment)
     //   2 edit     satty, one image at a time; keeps what the user saved or copied, Escape drops the image
-    //   3 copy     focused image to the clipboard
-    //   4 save     to ~/Pictures/Screenshots in root.saveFormat (ImageMagick), unless temp
+    //   3 copy     focused image to the clipboard, in root.saveFormat
+    //   4 save     to ~/Pictures/Screenshots in root.saveFormat, unless temp
+    //              (both convert with ImageMagick once, via hqf_conv)
     //   5 share    KDE Connect
     //   6 lens     focused image only
     //   7 ocr      focused image only (replaces the clipboard image with text)
@@ -250,7 +305,7 @@ Scope {
             }
         }
         const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && root.ocrActive ? 1 : ""}`,
-            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}`];
+            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
         s.push(`[ "$hqf_ncap" -gt 0 ] || exit 1`);
@@ -433,7 +488,11 @@ Scope {
 hqf_ncap=0; hqf_nsaved=0; hqf_nshared=0; hqf_copied=; hqf_save_err=; hqf_dev=
 hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=; hqf_fmt_err=
 hqf_has() { [ -s "$hqf_dir/$1.png" ]; }
-hqf_path() { if [ -s "$hqf_dir/$1.out" ]; then cat "$hqf_dir/$1.out"; else printf '%s' "$hqf_dir/$1.png"; fi; }
+hqf_path() {
+    if [ -s "$hqf_dir/$1.out" ]; then cat "$hqf_dir/$1.out"
+    elif [ -s "$(hqf_conv_path "$1")" ]; then hqf_conv_path "$1"
+    else printf '%s' "$hqf_dir/$1.png"; fi
+}
 hqf_capture() {
     hqf_i=$1; shift
     if timeout 5 grim -l 1 "$@" "$hqf_dir/$hqf_i.png"; then hqf_ncap=$((hqf_ncap + 1)); else rm -f "$hqf_dir/$hqf_i.png"; return 1; fi
@@ -451,7 +510,8 @@ hqf_edit() {
 }
 hqf_copy() {
     hqf_has "$1" || return 0
-    if wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
+    if hqf_conv "$1"; then wl-copy --type "$hqf_mime" < "$(hqf_conv_path "$1")" && hqf_copied=1
+    elif wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
 }
 # hqf_convert SRC DST: write SRC in format $hqf_fmt with ImageMagick 7
 # (magick) or 6 (convert). The "FMT:" prefix picks the coder, whatever the
@@ -462,22 +522,30 @@ hqf_convert() {
     if [ "$hqf_quality" -gt 0 ]; then timeout 60 "$hqf_im" "$1" -quality "$hqf_quality" "$hqf_fmt:$2"
     else timeout 60 "$hqf_im" "$1" "$hqf_fmt:$2"; fi
 }
-# hqf_save I DEST: save image I as DEST in $hqf_fmt. The conversion goes to
-# the scratch dir first, so a failed one never leaves half a file behind.
-# If the format can't be written, saves "<DEST minus extension>.png" instead.
+# hqf_conv I: convert image I (after editing) to $hqf_fmt, once; later calls
+# reuse the result. Fails for PNG (nothing to do) and when the format can't
+# be written; then callers use the PNG and hqf_fmt_err tells the user.
+hqf_conv_path() { printf '%s' "$hqf_dir/conv-$1.$hqf_ext"; }
+hqf_conv() {
+    [ "$hqf_fmt" != PNG ] || return 1
+    [ ! -e "$hqf_dir/$1.convfail" ] || return 1
+    [ ! -s "$(hqf_conv_path "$1")" ] || return 0
+    if hqf_convert "$hqf_dir/$1.png" "$hqf_dir/$1.tmp" >/dev/null 2>&1 && [ -s "$hqf_dir/$1.tmp" ]; then
+        mv -f "$hqf_dir/$1.tmp" "$(hqf_conv_path "$1")"; return 0
+    fi
+    rm -f "$hqf_dir/$1.tmp"; : > "$hqf_dir/$1.convfail"; hqf_fmt_err=1; return 1
+}
+# hqf_save I DEST: save image I as DEST in $hqf_fmt. If the format can't be
+# written, saves "<DEST minus extension>.png" instead.
 hqf_save() {
     hqf_has "$1" || return 0
     mkdir -p "$(dirname -- "$2")" || { hqf_save_err=1; return 0; }
-    hqf_dest=$2
-    if [ "$hqf_fmt" = PNG ]; then hqf_src="$hqf_dir/$1.png"
-    elif hqf_convert "$hqf_dir/$1.png" "$hqf_dir/$1.conv" >/dev/null 2>&1 && [ -s "$hqf_dir/$1.conv" ]; then hqf_src="$hqf_dir/$1.conv"
-    else
-        hqf_src="$hqf_dir/$1.png"; hqf_dest="\${2%.*}.png"; hqf_fmt_err=1
-    fi
+    if hqf_conv "$1"; then hqf_src=$(hqf_conv_path "$1"); hqf_dest=$2
+    elif [ "$hqf_fmt" = PNG ]; then hqf_src="$hqf_dir/$1.png"; hqf_dest=$2
+    else hqf_src="$hqf_dir/$1.png"; hqf_dest="\${2%.*}.png"; fi
     if cp -f "$hqf_src" "$hqf_dest"; then
         printf '%s' "$hqf_dest" > "$hqf_dir/$1.out"; hqf_nsaved=$((hqf_nsaved + 1))
     else hqf_save_err=1; fi
-    rm -f "$hqf_dir/$1.conv"
 }
 hqf_share() {
     hqf_has "$1" || return 0
@@ -506,9 +574,9 @@ hqf_notify() {
     hqf_title=; hqf_body=
     if [ "$hqf_nsaved" -gt 1 ]; then hqf_title="$hqf_nsaved Screenshots Saved"; hqf_note "Saved to $hqf_pics"
     elif [ "$hqf_nsaved" -eq 1 ]; then hqf_title="Screenshot Saved"; hqf_note "Saved to $hqf_pics"; fi
-    if [ "$hqf_nsaved" -gt 0 ] && [ "$hqf_fmt" != PNG ]; then
-        if [ -n "$hqf_fmt_err" ]; then hqf_note "Saved as PNG: ImageMagick could not write $hqf_fmt"
-        else hqf_note "Format: $hqf_fmt"; fi
+    if [ "$hqf_fmt" != PNG ] && { [ "$hqf_nsaved" -gt 0 ] || { [ -n "$hqf_copied" ] && [ -z "$hqf_ocr_ok" ]; }; }; then
+        if [ -n "$hqf_fmt_err" ]; then hqf_note "PNG used: ImageMagick could not write $hqf_fmt"
+        else hqf_note "File type: $hqf_ext"; fi
     fi
     if [ -n "$hqf_save_err" ]; then hqf_note "Could not save to $hqf_pics"; fi
     # OCR already showed its own "Text copied" preview, and the image is no
@@ -649,7 +717,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
     Process {
         id: formatProbe
 
-        running: root.askFormat
+        running: true
         command: ["sh", "-c", "magick -list format 2>/dev/null || convert -list format 2>/dev/null"]
 
         stdout: StdioCollector {
@@ -670,10 +738,16 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
     }
 
+    // The default picked with the File type button. Loaded before anything
+    // captures (blockLoading), so an instant capture already uses it.
     FileView {
-        path: root.askFormat ? root.stateDir + "/last-format" : ""
+        path: root.stateDir + "/file-type"
+        blockLoading: true
         printErrors: false
-        onTextChanged: root.lastPickedFormat = root.normaliseFormat(((typeof text === "function") ? text() : text).trim())
+        onTextChanged: {
+            const t = ((typeof text === "function") ? text() : text).trim();
+            root.guiFormat = t ? root.normaliseFormat(t) : "";
+        }
     }
 
     Variants {
@@ -771,6 +845,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             Shortcut {
+                sequences: ["Delete", "Backspace"]
+                enabled: root.picking && root.guiFormat !== ""
+                onActivated: root.resetFormat()
+            }
+
+            Shortcut {
                 sequence: "r"
                 enabled: !root.capturing && !root.picking
                 onActivated: root.mode = "region"
@@ -845,6 +925,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 sequence: "o"
                 enabled: !root.capturing && !root.picking
                 onActivated: root.ocrActive = !root.ocrActive
+            }
+
+            Shortcut {
+                sequence: "f"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.openPicker()
             }
 
             RegionSelector {
@@ -1075,10 +1161,24 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onClicked: root.ocrActive = false
             }
 
+            FileTypeButton {
+                visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
+                theme: overlay.themeRef
+                label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
+                anchors.horizontalCenter: segmentedControl.horizontalCenter
+                anchors.bottom: segmentedControl.top
+                anchors.bottomMargin: 12
+                onClicked: root.openPicker()
+            }
+
             FormatPicker {
                 anchors.fill: parent
                 z: 100
                 visible: root.picking && overlay.isFocused
+                title: root.pendingCapture ? "Save as" : "Default file type"
+                configLabel: root.normaliseFormat(root.theme.saveFormat) === "ASK" ? "ask" : root.formatExt(root.normaliseFormat(root.theme.saveFormat))
+                canReset: root.guiFormat !== ""
+                onResetRequested: root.resetFormat()
                 theme: overlay.themeRef
                 formats: root.pickerFormats
                 writable: root.writableFormats

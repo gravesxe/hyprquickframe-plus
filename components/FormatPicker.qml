@@ -5,7 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// "Save as" picker, shown when [save] format = "ask". A full-screen layer
+// File type picker: opened from the File type button (or F), and before each
+// capture when [save] format = "ask". A full-screen layer
 // that eats clicks (so the selection underneath can't change) with a grid of
 // common formats in the middle. Every format ImageMagick can write still works
 // from config.toml or --format; this grid only holds the common ones.
@@ -27,10 +28,16 @@ Item {
     property var writable: []
     property int index: 0
     property int columns: 5
+    property string title: "Default file type"
+    // Shown in the reset link: the type config.toml asks for.
+    property string configLabel: ""
+    // A default was picked here before; offer to go back to config.toml.
+    property bool canReset: false
 
     signal hovered(int index)
     signal chosen(int index)
     signal cancelled()
+    signal resetRequested()
 
     function canWrite(f) {
         return writable.length === 0 || writable.indexOf(f) !== -1;
@@ -58,7 +65,7 @@ Item {
 
         anchors.centerIn: parent
         width: Math.max(grid.width, hint.implicitWidth) + 48
-        height: header.height + grid.height + hint.height + 56
+        height: header.height + grid.height + hint.height + 56 + (reset.visible ? reset.height + 8 : 0)
         radius: 20
         color: root.theme ? root.theme.barBackground : "#cc0d1117"
         border.color: root.theme ? root.theme.barBorder : "transparent"
@@ -72,7 +79,7 @@ Item {
             anchors.top: parent.top
             anchors.topMargin: 18
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Save as"
+            text: root.title
             color: root.theme ? root.theme.barText : "white"
             font.pixelSize: 17
             font.weight: Font.Bold
@@ -119,7 +126,7 @@ Item {
 
                     Text {
                         anchors.centerIn: parent
-                        text: chip.modelData
+                        text: chip.modelData === "JPEG" ? "JPG" : chip.modelData
                         color: chip.selected ? (root.theme ? root.theme.accentText : "black") : (root.theme ? root.theme.barText : "white")
                         font.pixelSize: 14
                         font.weight: chip.selected ? Font.Bold : Font.Medium
@@ -164,10 +171,33 @@ Item {
             anchors.top: grid.bottom
             anchors.topMargin: 14
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Enter to save · Esc or right-click to go back · more formats in config.toml"
+            text: "Enter to choose · Esc or right-click to close · more types in config.toml"
             color: root.theme ? root.theme.barText : "white"
             opacity: 0.7
             font.pixelSize: 12
+        }
+
+        Text {
+            id: reset
+
+            visible: root.canReset
+            anchors.top: hint.bottom
+            anchors.topMargin: 8
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "Use config.toml default (" + root.configLabel + ") · Del"
+            color: root.theme ? root.theme.accent : "white"
+            font.pixelSize: 12
+            font.underline: resetMouse.containsMouse
+
+            MouseArea {
+                id: resetMouse
+
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.resetRequested()
+            }
+
         }
 
         Behavior on scale {

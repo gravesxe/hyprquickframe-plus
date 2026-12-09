@@ -66,16 +66,17 @@ apiKeyEnv = ""
 timeout = 120
 
 [save]
-# File format for saved screenshots. Any format your ImageMagick can write:
-# "png", "jpeg", "webp", "avif", "jxl", "heic", "qoi", "tiff", "bmp", ...
-# (run `magick -list format`; a "w" in the Mode column means it can write it).
-# "ask" shows a picker with the 20 most common formats before each save.
-# If a format can't be written (missing codec, image too big for ICO, ...),
-# the screenshot is saved as PNG instead and the notification says so.
-# The clipboard, Lens and OCR always get PNG.
-format = "png"
-# Quality for lossy formats (jpeg, webp, avif, jxl, heic, ...), 1-100.
-# 0 = ImageMagick's default for that format.
+# Default file type for saved screenshots and the clipboard (Temp too).
+# Any type your ImageMagick can write: "jpeg", "png", "webp", "avif", "jxl",
+# "heic", "qoi", "tiff", "bmp", ... (run `magick -list format`; a "w" in the
+# Mode column means it can write it). "ask" shows the picker before each capture.
+# Picking a type with the File type button (or F) in the overlay replaces this
+# default until you choose "Use config.toml default" in the picker.
+# If a type can't be written (missing codec, image too big for ICO, ...),
+# PNG is used instead and the notification says so. Lens and OCR always use PNG.
+format = "jpeg"
+# Quality for lossy types (jpeg, webp, avif, jxl, heic, ...), 1-100.
+# 0 = ImageMagick's default for that type.
 quality = 0
 
 [hooks]

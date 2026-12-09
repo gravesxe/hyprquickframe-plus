@@ -40,10 +40,11 @@ Actions (what to do with the capture; combine freely):
   -o, --ocr            Copy the text in the image instead of the image
 
 Save:
-  -f, --format FMT     Save in FMT instead of the [save] format in config.toml:
-                       png, jpeg, webp, avif, jxl, heic, qoi, tiff, ... (any
-                       format your ImageMagick can write), or "ask" to pick
-                       one from a list before each save
+  -f, --format FMT     File type for this run (saved file and clipboard):
+                       jpeg, png, webp, avif, jxl, heic, qoi, tiff, ... (any
+                       type your ImageMagick can write), or "ask" to pick
+                       one before each capture. Without it: the default
+                       picked in the overlay (F), else config.toml (jpeg)
 
 Other:
       --no-dmabuf      Set QS_DISABLE_DMABUF=1 (fixes a blank overlay on
@@ -59,10 +60,10 @@ Examples:
   $PROG --all -e                 All monitors stitched, then edit
   $PROG -t -o                    Region, copy the text, save nothing
   $PROG -m region -a edit,share  Region, edit, then send to phone
-  $PROG -f webp                  Region, saved as WebP
+  $PROG -f webp                  Region, saved as WebP (this run only)
   $PROG --screen -f ask          Focused monitor, choose the format first
 
-Keys inside the overlay: r w s a A(shift+a) e t k l o, esc/q to quit.
+Keys inside the overlay: r w s a A(shift+a) e t k l o f, esc/q to quit.
 
 Environment:
   HQF_MODE, HQF_ACTION, HQF_FORMAT

@@ -34,6 +34,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `k`: toggle KDE Share
 - `l`: toggle Google Lens
 - `o`: toggle OCR
+- `f`: choose the default file type (JPG unless you change it)
 - `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
@@ -46,8 +47,8 @@ Every capture goes through the same steps:
 
 1. **Capture** into a private temp directory (`mktemp -d` under `$XDG_RUNTIME_DIR`, or `/tmp` if that is unset). It is deleted on exit.
 2. **Edit** (optional) in satty. Copy or press Enter to keep the result, or `Ctrl+S` to save. Closing satty without either drops that image.
-3. **Clipboard:** the image is copied.
-4. **Save** to `~/Pictures/Screenshots` in your chosen format (PNG by default, see [Save format](#save-format)), unless Temp is on.
+3. **Clipboard:** the image is copied, in the chosen file type.
+4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on.
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
 6. **Lens** opens your browser with the image on the clipboard. Press `Ctrl+V` on the Lens page.
 7. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you paste, or after 60 seconds.
@@ -207,7 +208,7 @@ Actions (combine freely):
   -o, --ocr            copy the text instead of the image
 
 Save:
-  -f, --format FMT     png, jpeg, webp, avif, jxl, ... or ask
+  -f, --format FMT     file type for this run: jpeg, png, webp, avif, ... or ask
 
 Other:
   --no-dmabuf          fix a blank overlay on Nvidia Vulkan
@@ -225,8 +226,8 @@ hyprquickframe-plus --screen -t            # focused monitor to the clipboard, i
 hyprquickframe-plus --all -e               # all monitors stitched, then edit
 hyprquickframe-plus -t -o                  # region, copy the text, save nothing
 hyprquickframe-plus -m region -a edit,share
-hyprquickframe-plus -f webp                # region, saved as WebP
-hyprquickframe-plus --screen -f ask        # focused monitor, pick the format first
+hyprquickframe-plus -f webp                # region, saved as WebP (this run only)
+hyprquickframe-plus --screen -f ask        # focused monitor, pick the type first
 ```
 
 It finds Quickshell as `quickshell`, `qs` or `noctalia-qs`, and finds `shell.qml` next to itself, in `~/.config/quickshell/HyprQuickFrame`, or in `/usr/share/hyprquickframe-plus`. Set `HQF_DIR` if yours lives elsewhere.
@@ -303,21 +304,25 @@ animations = true
 annotationTool = "satty"
 ```
 
-### Save format
+### File type
+
+The **File type** button above the bar (or `f`) shows the current type and opens a picker with the 20 most common types. Types your ImageMagick can't write are greyed out. Use the arrow keys and `Enter`, or click; `Esc` or right-click closes it. What you pick is used straight away and becomes your default from then on. It is stored in `~/.local/state/hyprquickframe-plus/file-type`. "Use config.toml default" in the picker (or `Del`) forgets it.
+
+Until you pick one in the picker, the default comes from `config.toml`:
 
 ```toml
 [save]
-# Any format your ImageMagick can write, or "ask"
-format = "png"
-# Quality for lossy formats (jpeg, webp, avif, jxl, heic), 1-100. 0 = ImageMagick's default
+# Any type your ImageMagick can write, or "ask" to pick before each capture
+format = "jpeg"
+# Quality for lossy types (jpeg, webp, avif, jxl, heic), 1-100. 0 = ImageMagick's default
 quality = 0
 ```
 
-Screenshots are captured as PNG and converted with ImageMagick when saved. Any format it can write works: `jpeg`, `webp`, `avif`, `jxl`, `heic`, `qoi`, `tiff`, `bmp`, `exr` and many more. Run `magick -list format` to see yours; a `w` in the Mode column means it can write that format. `--format` (or `HQF_FORMAT`) overrides the config for one run.
+For a single run, `--format` (or `HQF_FORMAT`) beats both.
 
-With `format = "ask"`, a "Save as" picker opens after you select, before anything is saved. It shows the 20 most common formats and greys out any your ImageMagick can't write. Use the arrow keys and `Enter`, or click; `Esc` or right-click goes back to selecting. The picker opens on the format you picked last time. With Temp on nothing is saved, so the picker is skipped.
+The type applies to the saved file and to the clipboard, so Temp copies in it too. Screenshots are captured as PNG and converted with ImageMagick, which can write `jpeg`, `png`, `webp`, `avif`, `jxl`, `heic`, `qoi`, `tiff`, `bmp`, `exr` and many more. Run `magick -list format` to see yours; a `w` in the Mode column means it can write that type. Not every app pastes every type: JPG and PNG paste almost everywhere, WebP and AVIF in browsers.
 
-The clipboard, Lens and OCR always get PNG, since that is what other apps paste. Share sends the saved file. If a format can't be written (a missing codec, or an image too large for ICO), the screenshot is saved as PNG and the notification says so.
+Lens and OCR always use PNG. If a type can't be written (a missing codec, or an image too large for ICO), PNG is used and the notification says so.
 
 ### OCR
 
@@ -351,7 +356,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
 
 - `HQF_MODE`: start in `region` or `window`, or capture straight away with `screen`, `allCombined` or `allSeparate`
 - `HQF_ACTION`: pre-set actions (see above)
-- `HQF_FORMAT`: save format for this run, same as `--format`
+- `HQF_FORMAT`: file type for this run, same as `--format`
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 
