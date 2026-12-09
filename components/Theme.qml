@@ -60,6 +60,9 @@ Scope {
     readonly property string ocrApiKeyEnv: source.ocrApiKeyEnv || ""
     readonly property string ocrTimeout: source.ocrTimeout !== undefined ? String(source.ocrTimeout) : ""
     readonly property string postSaveHook: source.hooksPostSaveHook || ""
+    // [save] section. format: any format ImageMagick can write, or "ask".
+    readonly property string saveFormat: String(_get("saveFormat", "png"))
+    readonly property int saveQuality: _get("saveQuality", 0)
 
     function parseTOML(text) {
         let result = {

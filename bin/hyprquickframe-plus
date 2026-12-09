@@ -39,6 +39,12 @@ Actions (what to do with the capture; combine freely):
   -l, --lens           Open Google Lens (you paste with Ctrl+V)
   -o, --ocr            Copy the text in the image instead of the image
 
+Save:
+  -f, --format FMT     Save in FMT instead of the [save] format in config.toml:
+                       png, jpeg, webp, avif, jxl, heic, qoi, tiff, ... (any
+                       format your ImageMagick can write), or "ask" to pick
+                       one from a list before each save
+
 Other:
       --no-dmabuf      Set QS_DISABLE_DMABUF=1 (fixes a blank overlay on
                        Nvidia Vulkan)
@@ -53,11 +59,14 @@ Examples:
   $PROG --all -e                 All monitors stitched, then edit
   $PROG -t -o                    Region, copy the text, save nothing
   $PROG -m region -a edit,share  Region, edit, then send to phone
+  $PROG -f webp                  Region, saved as WebP
+  $PROG --screen -f ask          Focused monitor, choose the format first
 
 Keys inside the overlay: r w s a A(shift+a) e t k l o, esc/q to quit.
 
 Environment:
-  HQF_MODE, HQF_ACTION   Same as --mode and --action. Options win over them.
+  HQF_MODE, HQF_ACTION, HQF_FORMAT
+                         Same as --mode, --action and --format. Options win.
   HQF_DIR                Directory holding shell.qml, if it is somewhere odd.
 
 Config: ~/.config/hyprquickframe-plus/config.toml (see the README).
@@ -72,6 +81,7 @@ die() {
 
 mode=""
 actions=""
+format=""
 dry_run=0
 
 set_mode() {
@@ -97,6 +107,15 @@ add_actions() {
     done
 }
 
+set_format() {
+    f=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    f=${f#.}
+    case "$f" in
+        ""|*[!a-z0-9]*) die "bad format '$1' (e.g. png, jpeg, webp, avif, or ask)" ;;
+    esac
+    format="$f"
+}
+
 need_value() {
     [ "$2" -ge 2 ] || die "option '$1' needs a value"
 }
@@ -119,6 +138,8 @@ while [ $# -gt 0 ]; do
         -s|--share) add_actions share ;;
         -l|--lens) add_actions lens ;;
         -o|--ocr) add_actions ocr ;;
+        -f|--format) need_value "$1" $#; set_format "$2"; shift ;;
+        --format=*) set_format "${1#*=}" ;;
         --no-dmabuf) export QS_DISABLE_DMABUF=1 ;;
         --dry-run) dry_run=1 ;;
         --) shift; break ;;
@@ -167,10 +188,12 @@ fi
 
 [ -z "$mode" ] || export HQF_MODE="$mode"
 [ -z "$actions" ] || export HQF_ACTION="$actions"
+[ -z "$format" ] || export HQF_FORMAT="$format"
 
 if [ "$dry_run" -eq 1 ]; then
     echo "HQF_MODE=${HQF_MODE:-}"
     echo "HQF_ACTION=${HQF_ACTION:-}"
+    echo "HQF_FORMAT=${HQF_FORMAT:-}"
     echo "QS_DISABLE_DMABUF=${QS_DISABLE_DMABUF:-}"
     echo "run: ${qs:-quickshell} -p $shell_dir -n"
     exit 0

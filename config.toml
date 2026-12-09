@@ -65,6 +65,19 @@ apiKeyEnv = ""
 # Seconds before giving up (first run loads the model, so allow time)
 timeout = 120
 
+[save]
+# File format for saved screenshots. Any format your ImageMagick can write:
+# "png", "jpeg", "webp", "avif", "jxl", "heic", "qoi", "tiff", "bmp", ...
+# (run `magick -list format`; a "w" in the Mode column means it can write it).
+# "ask" shows a picker with the 20 most common formats before each save.
+# If a format can't be written (missing codec, image too big for ICO, ...),
+# the screenshot is saved as PNG instead and the notification says so.
+# The clipboard, Lens and OCR always get PNG.
+format = "png"
+# Quality for lossy formats (jpeg, webp, avif, jxl, heic, ...), 1-100.
+# 0 = ImageMagick's default for that format.
+quality = 0
+
 [hooks]
 # Command to run after a screenshot is saved (leave empty to disable)
 # Placeholders: %f = full path, %n = filename, %d = directory, %t = timestamp
