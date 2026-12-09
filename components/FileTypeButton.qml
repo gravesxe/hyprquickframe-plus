@@ -6,7 +6,7 @@
  */
 
 // Small pill above the bar showing the file type ("File type  JPG").
-// Clicking it opens the picker, which changes the default.
+// Clicking it opens the picker, which changes the type for this screenshot.
 
 import QtQuick
 
@@ -67,7 +67,7 @@ Rectangle {
         theme: root.theme
         title: "File type"
         key: "F"
-        description: "The type used for saved screenshots and the clipboard. Click to change the default; it is kept for next time."
+        description: "The type for this screenshot, saved and copied. Click to change it. The default comes from config.toml."
         hovering: mouse.containsMouse
     }
 

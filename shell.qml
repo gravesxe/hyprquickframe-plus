@@ -37,13 +37,12 @@ Scope {
     property bool lensActive: envActions.indexOf("lens") !== -1
     property bool ocrActive: envActions.indexOf("ocr") !== -1
     // File type: an ImageMagick coder name (PNG, JPEG, WEBP, ...) or ASK.
-    // Order: HQF_FORMAT (--format, this run only) > the default picked with
-    // the File type button (kept in stateDir) > [save] format in config.toml.
-    readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")) + "/hyprquickframe-plus"
-    property string guiFormat: ""
-    readonly property string configuredFormat: normaliseFormat(Quickshell.env("HQF_FORMAT") || guiFormat || theme.saveFormat)
+    // Default for every run: HQF_FORMAT (--format) > [save] format in
+    // config.toml (JPEG if unset). Nothing is remembered between runs.
+    readonly property string configuredFormat: normaliseFormat(Quickshell.env("HQF_FORMAT") || theme.saveFormat)
     readonly property bool askFormat: configuredFormat === "ASK"
-    // Picked in this run (button above the bar, or F); beats even --format.
+    // Picked for this screenshot (button above the bar, or F). Each run is
+    // one screenshot, so the next run starts from the default again.
     property string chosenFormat: ""
     readonly property string saveFormat: chosenFormat || (askFormat ? "JPEG" : configuredFormat)
     // The picker's grid: the most common still-image formats. Anything else
@@ -163,25 +162,10 @@ Scope {
 
         const p = pendingCapture;
         chosenFormat = pickerFormats[i];
-        // Also the new default for later runs, over config.toml
-        guiFormat = chosenFormat;
-        Quickshell.execDetached(["sh", "-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/file-type"', "sh", stateDir, chosenFormat]);
         pendingCapture = null;
         picking = false;
         if (p)
             startCapture(p.images, p.dir);
-
-    }
-
-    // Forget the picked default: config.toml decides again. The picker stays
-    // open on the config's type.
-    function resetFormat() {
-        guiFormat = "";
-        chosenFormat = "";
-        Quickshell.execDetached(["rm", "-f", stateDir + "/file-type"]);
-        const cur = pickerFormats.indexOf(saveFormat);
-        if (pickerCanWrite(cur))
-            pickerIndex = cur;
 
     }
 
@@ -738,18 +722,6 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
     }
 
-    // The default picked with the File type button. Loaded before anything
-    // captures (blockLoading), so an instant capture already uses it.
-    FileView {
-        path: root.stateDir + "/file-type"
-        blockLoading: true
-        printErrors: false
-        onTextChanged: {
-            const t = ((typeof text === "function") ? text() : text).trim();
-            root.guiFormat = t ? root.normaliseFormat(t) : "";
-        }
-    }
-
     Variants {
         id: overlayVariants
         model: Quickshell.screens
@@ -842,12 +814,6 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 sequences: ["Return", "Enter", "Space"]
                 enabled: root.picking
                 onActivated: root.pickFormat(root.pickerIndex)
-            }
-
-            Shortcut {
-                sequences: ["Delete", "Backspace"]
-                enabled: root.picking && root.guiFormat !== ""
-                onActivated: root.resetFormat()
             }
 
             Shortcut {
@@ -1175,10 +1141,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 anchors.fill: parent
                 z: 100
                 visible: root.picking && overlay.isFocused
-                title: root.pendingCapture ? "Save as" : "Default file type"
-                configLabel: root.normaliseFormat(root.theme.saveFormat) === "ASK" ? "ask" : root.formatExt(root.normaliseFormat(root.theme.saveFormat))
-                canReset: root.guiFormat !== ""
-                onResetRequested: root.resetFormat()
+                title: root.pendingCapture ? "Save as" : "File type for this screenshot"
                 theme: overlay.themeRef
                 formats: root.pickerFormats
                 writable: root.writableFormats

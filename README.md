@@ -34,7 +34,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `k`: toggle KDE Share
 - `l`: toggle Google Lens
 - `o`: toggle OCR
-- `f`: choose the default file type (JPG unless you change it)
+- `f`: choose the file type for this screenshot
 - `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
@@ -306,9 +306,7 @@ annotationTool = "satty"
 
 ### File type
 
-The **File type** button above the bar (or `f`) shows the current type and opens a picker with the 20 most common types. Types your ImageMagick can't write are greyed out. Use the arrow keys and `Enter`, or click; `Esc` or right-click closes it. What you pick is used straight away and becomes your default from then on. It is stored in `~/.local/state/hyprquickframe-plus/file-type`. "Use config.toml default" in the picker (or `Del`) forgets it.
-
-Until you pick one in the picker, the default comes from `config.toml`:
+Every run starts with the type set in `config.toml` (JPG if you don't set one):
 
 ```toml
 [save]
@@ -318,7 +316,9 @@ format = "jpeg"
 quality = 0
 ```
 
-For a single run, `--format` (or `HQF_FORMAT`) beats both.
+The **File type** button above the bar (or `f`) shows the current type and opens a picker with the 20 most common types. Types your ImageMagick can't write are greyed out. Use the arrow keys and `Enter`, or click; `Esc` or right-click closes it. The pick applies to this screenshot only. The next one starts from the `config.toml` default again, so the config stays the one place that sets it (Home Manager included).
+
+`--format` (or `HQF_FORMAT`) sets the starting type for one run, for example in a keybind.
 
 The type applies to the saved file and to the clipboard, so Temp copies in it too. Screenshots are captured as PNG and converted with ImageMagick, which can write `jpeg`, `png`, `webp`, `avif`, `jxl`, `heic`, `qoi`, `tiff`, `bmp`, `exr` and many more. Run `magick -list format` to see yours; a `w` in the Mode column means it can write that type. Not every app pastes every type: JPG and PNG paste almost everywhere, WebP and AVIF in browsers.
 

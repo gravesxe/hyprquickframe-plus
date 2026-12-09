@@ -43,8 +43,9 @@ Save:
   -f, --format FMT     File type for this run (saved file and clipboard):
                        jpeg, png, webp, avif, jxl, heic, qoi, tiff, ... (any
                        type your ImageMagick can write), or "ask" to pick
-                       one before each capture. Without it: the default
-                       picked in the overlay (F), else config.toml (jpeg)
+                       one before each capture. Default: [save] format
+                       in config.toml (jpeg). F in the overlay changes
+                       the type for that screenshot only
 
 Other:
       --no-dmabuf      Set QS_DISABLE_DMABUF=1 (fixes a blank overlay on

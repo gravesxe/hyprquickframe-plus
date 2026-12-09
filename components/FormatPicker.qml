@@ -28,16 +28,11 @@ Item {
     property var writable: []
     property int index: 0
     property int columns: 5
-    property string title: "Default file type"
-    // Shown in the reset link: the type config.toml asks for.
-    property string configLabel: ""
-    // A default was picked here before; offer to go back to config.toml.
-    property bool canReset: false
+    property string title: "File type for this screenshot"
 
     signal hovered(int index)
     signal chosen(int index)
     signal cancelled()
-    signal resetRequested()
 
     function canWrite(f) {
         return writable.length === 0 || writable.indexOf(f) !== -1;
@@ -65,7 +60,7 @@ Item {
 
         anchors.centerIn: parent
         width: Math.max(grid.width, hint.implicitWidth) + 48
-        height: header.height + grid.height + hint.height + 56 + (reset.visible ? reset.height + 8 : 0)
+        height: header.height + grid.height + hint.height + 56
         radius: 20
         color: root.theme ? root.theme.barBackground : "#cc0d1117"
         border.color: root.theme ? root.theme.barBorder : "transparent"
@@ -171,33 +166,10 @@ Item {
             anchors.top: grid.bottom
             anchors.topMargin: 14
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Enter to choose · Esc or right-click to close · more types in config.toml"
+            text: "Enter to choose · Esc or right-click to close · default and more types in config.toml"
             color: root.theme ? root.theme.barText : "white"
             opacity: 0.7
             font.pixelSize: 12
-        }
-
-        Text {
-            id: reset
-
-            visible: root.canReset
-            anchors.top: hint.bottom
-            anchors.topMargin: 8
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Use config.toml default (" + root.configLabel + ") · Del"
-            color: root.theme ? root.theme.accent : "white"
-            font.pixelSize: 12
-            font.underline: resetMouse.containsMouse
-
-            MouseArea {
-                id: resetMouse
-
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.resetRequested()
-            }
-
         }
 
         Behavior on scale {
