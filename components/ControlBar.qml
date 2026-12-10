@@ -11,6 +11,7 @@ Rectangle {
     property bool tempActive: false
     property bool editActive: false
     property bool shareActive: false
+    property bool uploadActive: false
     property bool lensActive: false
     property bool ocrActive: false
     property var theme: null
@@ -57,6 +58,13 @@ Rectangle {
             "key": "K",
             "desc": "Send each capture to your phone with KDE Connect."
         },
+        "upload": {
+            "icon": "\u{F0167}",
+            "label": "Upload",
+            "hint": "Upload for a link",
+            "key": "U",
+            "desc": "Upload to a temporary public host (Litterbox by default) and copy the link. Anyone with the link can see it until it expires."
+        },
         "lens": {
             "icon": "󰥷",
             "label": "Lens",
@@ -97,16 +105,17 @@ Rectangle {
     signal tempToggled()
     signal editToggled()
     signal shareToggled()
+    signal uploadToggled()
     signal lensToggled()
     signal ocrToggled()
     signal actionTriggered(string action)
 
     function isToggle(m) {
-        return m === "edit" || m === "temp" || m === "share" || m === "lens" || m === "ocr";
+        return m === "edit" || m === "temp" || m === "share" || m === "upload" || m === "lens" || m === "ocr";
     }
 
     function isCollapsed(m) {
-        return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive);
+        return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive);
     }
 
     // Centre of a tab in the settled (target) layout, relative to the bar's left edge.
@@ -167,6 +176,8 @@ Rectangle {
                     tabItem.bar.editToggled();
                 else if (tabItem.modelData === "share")
                     tabItem.bar.shareToggled();
+                else if (tabItem.modelData === "upload")
+                    tabItem.bar.uploadToggled();
                 else if (tabItem.modelData === "lens")
                     tabItem.bar.lensToggled();
                 else if (tabItem.modelData === "ocr")

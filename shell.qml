@@ -27,7 +27,7 @@ Scope {
     property bool instantFired: false
     // GUI items [gui] hide can remove (with their keys). Region, Window, Edit
     // and Temp always stay. Command-line flags still work for hidden ones.
-    readonly property var hideableItems: ["lens", "share", "ocr", "screen", "all", "all-separate", "name", "type", "clipboard", "metadata"]
+    readonly property var hideableItems: ["lens", "share", "upload", "ocr", "screen", "all", "all-separate", "name", "type", "clipboard", "metadata"]
     readonly property var hiddenItems: {
         const v = theme.guiHide;
         const want = (Array.isArray(v) ? v.map(String) : String(v || "").split(/[\s,+]+/)).map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
@@ -40,7 +40,7 @@ Scope {
     function shown(id) {
         return hiddenItems.indexOf(id) === -1;
     }
-    readonly property var modes: ["lens", "edit", "region", "window", "temp", "share", "ocr"].filter((m) => shown(m))
+    readonly property var modes: ["lens", "edit", "region", "window", "temp", "share", "upload", "ocr"].filter((m) => shown(m))
     // One-shot capture buttons shown in the ControlBar (after "window").
     readonly property var actions: [["screen", "screen"], ["allCombined", "all"], ["allSeparate", "all-separate"]].filter((a) => shown(a[1])).map((a) => a[0])
     // HQF_ACTION accepts one action or several separated by commas, "+" or
@@ -51,6 +51,15 @@ Scope {
     property bool shareActive: envActions.indexOf("share") !== -1
     property bool lensActive: envActions.indexOf("lens") !== -1
     property bool ocrActive: envActions.indexOf("ocr") !== -1
+    // Upload to a temporary public host ([upload] in config.toml; Litterbox
+    // by default). Off unless HQF_ACTION has "upload" or [upload] enabled.
+    property bool uploadActive: envActions.indexOf("upload") !== -1 || theme.uploadEnabled
+    // How long the link lives: HQF_EXPIRY (--expiry) > [upload] expiry (24h).
+    // The Keep button (shown while Upload is on) cycles it for this screenshot.
+    readonly property var expiryChoices: ["1h", "12h", "24h", "72h"]
+    readonly property string configuredExpiry: normaliseExpiry(Quickshell.env("HQF_EXPIRY") || theme.uploadExpiry)
+    property string chosenExpiry: ""
+    readonly property string uploadExpiry: chosenExpiry || configuredExpiry
     // File type: an ImageMagick coder name (PNG, JPEG, WEBP, ...) or ASK.
     // Default for every run: HQF_FORMAT (--format) > [save] format in
     // config.toml (JPEG if unset). Nothing is remembered between runs.
@@ -61,15 +70,19 @@ Scope {
     property string chosenFormat: ""
     readonly property string saveFormat: chosenFormat || (askFormat ? "JPEG" : configuredFormat)
     // What goes on the clipboard: "image" (default), "path" (the file's path
-    // as text) or "none" (save only). Default: HQF_CLIPBOARD (--clipboard) >
-    // [save] clipboard. The Clipboard button (or C) cycles it for this
-    // screenshot only. "none" is not allowed with Temp (nothing would be
-    // kept at all) or Lens (image search pastes the image): turning either
-    // on switches it to "image".
+    // as text), "link" (the upload's link; only with Upload on) or "none"
+    // (save only). Default: HQF_CLIPBOARD (--clipboard) > [save] clipboard.
+    // The Clipboard button (or C) cycles it for this screenshot only.
+    // Turning Upload on switches it to "link". "none" is not allowed with
+    // Temp (nothing would be kept at all) or Lens (image search pastes the
+    // image): turning either on switches it to "image".
     readonly property string configuredClipboard: normaliseClipboard(Quickshell.env("HQF_CLIPBOARD") || theme.saveClipboard)
     property string chosenClipboard: ""
     readonly property string clipboardMode: {
-        const m = chosenClipboard || configuredClipboard;
+        // Upload defaults to Link, also when it is on from the start
+        let m = chosenClipboard || (uploadActive ? "link" : configuredClipboard);
+        if (m === "link" && !uploadActive)
+            m = configuredClipboard;
         return m === "none" && (tempActive || lensActive) ? "image" : m;
     }
     // Strip metadata (EXIF, XMP, comments, dates) from what is saved, copied,
@@ -94,6 +107,15 @@ Scope {
     readonly property bool randomName: chosenName ? chosenName === "random" : configuredRandomName
     readonly property bool copyPath: clipboardMode === "path"
     readonly property bool copyNone: clipboardMode === "none"
+    readonly property bool copyLink: clipboardMode === "link"
+    // Upload puts its link on the clipboard (Link); you can still pick
+    // Image or Path after. Turning Upload off drops Link again.
+    onUploadActiveChanged: {
+        if (uploadActive)
+            chosenClipboard = "link";
+        else if (chosenClipboard === "link")
+            chosenClipboard = "";
+    }
     onTempActiveChanged: {
         if (tempActive && (chosenClipboard || configuredClipboard) === "none")
             chosenClipboard = "image";
@@ -107,14 +129,18 @@ Scope {
     // browser, where you paste the screenshot (Ctrl+V): pasting uses the
     // browser's own session, which uploading from here can't (see lensFn).
     // note: what to do on that page, shown in the picker.
+    // byUrl: with Upload on, search by the uploaded link instead ({url} is
+    // the link, percent-encoded); no paste needed. Checked in a browser
+    // (2026-12): Google Lens, Yandex, Bing, TinEye and Sogou take a link;
+    // Lenso, Baidu and Shutterstock have no working link search.
     readonly property var searchEngineList: [
-        { "id": "google", "name": "Google Lens", "url": "https://lens.google.com/", "note": "Ctrl+V" },
-        { "id": "yandex", "name": "Yandex", "url": "https://yandex.com/images/", "note": "Ctrl+V" },
-        { "id": "bing", "name": "Bing Visual Search", "url": "https://www.bing.com/visualsearch", "note": "Ctrl+V" },
-        { "id": "tineye", "name": "TinEye", "url": "https://tineye.com/", "note": "Ctrl+V" },
+        { "id": "google", "name": "Google Lens", "url": "https://lens.google.com/", "note": "Ctrl+V", "byUrl": "https://lens.google.com/uploadbyurl?url={url}" },
+        { "id": "yandex", "name": "Yandex", "url": "https://yandex.com/images/", "note": "Ctrl+V", "byUrl": "https://yandex.com/images/search?rpt=imageview&url={url}" },
+        { "id": "bing", "name": "Bing Visual Search", "url": "https://www.bing.com/visualsearch", "note": "Ctrl+V", "byUrl": "https://www.bing.com/images/search?view=detailv2&iss=sbi&form=SBIVSP&sbisrc=UrlPaste&q=imgurl:{url}" },
+        { "id": "tineye", "name": "TinEye", "url": "https://tineye.com/", "note": "Ctrl+V", "byUrl": "https://tineye.com/search?url={url}" },
         { "id": "lenso", "name": "Lenso.ai", "url": "https://lenso.ai/", "note": "Ctrl+V" },
         { "id": "baidu", "name": "Baidu", "url": "https://graph.baidu.com/pcpage/index?tpl_from=pc", "note": "Ctrl+V" },
-        { "id": "sogou", "name": "Sogou", "url": "https://pic.sogou.com/", "note": "camera icon, then Ctrl+V" },
+        { "id": "sogou", "name": "Sogou", "url": "https://pic.sogou.com/", "note": "camera icon, then Ctrl+V", "byUrl": "https://pic.sogou.com/ris?query={url}" },
         { "id": "shutterstock", "name": "Shutterstock", "url": "https://www.shutterstock.com/", "note": "Search by image, then Ctrl+V" }
     ]
     // Default: HQF_ENGINES (--engines) > [search] engines (["google"]).
@@ -149,7 +175,7 @@ Scope {
     property string lastTimestamp: ""
     // Mirrors ControlBar.targetMenuWidth: 100px per expanded tab, 44px per action + 20px divider.
     // Only tabs on the bar count: a hidden action may still be on from the command line
-    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
+    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
     property var theme: themeObj
     property bool capturing: false
     property bool overlaysVisible: true
@@ -260,13 +286,28 @@ Scope {
         return s;
     }
 
+    function normaliseExpiry(e) {
+        const s = String(e || "").trim().toLowerCase();
+        if (expiryChoices.indexOf(s) !== -1)
+            return s;
+
+        if (s !== "")
+            console.warn("HyprQuickFrame: unknown upload expiry", e, "- using 24h");
+        return "24h";
+    }
+
+    function cycleExpiry() {
+        chosenExpiry = expiryChoices[(expiryChoices.indexOf(uploadExpiry) + 1) % expiryChoices.length];
+    }
+
     function toggleStrip() {
         chosenStrip = stripMetadata ? "keep" : "strip";
     }
 
-    // Image -> Path -> None -> Image. None is skipped while Temp or Lens is on.
+    // Image -> Path -> Link -> None -> Image. Link only while Upload is on;
+    // None is skipped while Temp or Lens is on.
     function cycleClipboard() {
-        const order = tempActive || lensActive ? ["image", "path"] : ["image", "path", "none"];
+        const order = ["image", "path"].concat(uploadActive ? ["link"] : []).concat(tempActive || lensActive ? [] : ["none"]);
         chosenClipboard = order[(order.indexOf(clipboardMode) + 1) % order.length];
     }
 
@@ -463,7 +504,7 @@ Scope {
     // for its result. It is only used when no later step needs the edited
     // image: with temp, share, lens or ocr on, edit falls back to satty.
     function useGradia() {
-        return root.editActive && theme.annotationTool === "gradia" && !root.tempActive && !root.shareActive && !root.lensActive && !root.ocrActive;
+        return root.editActive && theme.annotationTool === "gradia" && !root.tempActive && !root.shareActive && !root.uploadActive && !root.lensActive && !root.ocrActive;
     }
 
     // The one capture pipeline, used by every capture source.
@@ -494,7 +535,7 @@ Scope {
                 break;
             }
         }
-        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.copyPath) ? 1 : ""}; hqf_lens_names=${shellEscape(root.searchEngines.map((id) => root.engineById(id).name).join(", "))}`,
+        const s = [root.ocrFn + root.lensFn + root.uploadFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.copyPath || root.copyLink) ? 1 : ""}; hqf_expiry=${shellEscape(root.uploadExpiry)}`,
             `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}; hqf_strip=${root.stripMetadata ? 1 : ""}; hqf_opt=${theme.saveOptimise ? 1 : ""}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_copy_bin=${shellEscape(root.copyLocalBin)}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
@@ -508,7 +549,7 @@ Scope {
             s.push(`hqf_copy ${focus} ${shellEscape(images[focus].dest)}`);
         // Lossless shrink, before anything keeps a file (save, path, share);
         // with Temp and only the image copied nothing is kept, so skip it
-        if (theme.saveOptimise && (!root.tempActive || root.copyPath || root.shareActive)) {
+        if (theme.saveOptimise && (!root.tempActive || root.copyPath || root.shareActive || root.uploadActive)) {
             for (let i = 0; i < images.length; i++)
                 s.push(`hqf_shrink_img ${i}`);
         }
@@ -528,8 +569,21 @@ Scope {
             if (root.clipboardMode === "image")
                 s.push("hqf_share_clipboard");
         }
+        // Upload every image; Link mode puts the links on the clipboard (or
+        // the image, if no upload worked). Before Lens, which can then
+        // search by the focused image's link.
+        if (root.uploadActive) {
+            for (let i = 0; i < images.length; i++)
+                s.push(`hqf_upload ${i} ${shellEscape(images[i].dest)}`);
+            if (root.copyLink)
+                s.push(`hqf_copy_link ${focus} ${shellEscape(images[focus].dest)}`);
+        }
+        // Per engine: page to paste in, link-search template ("" = none), name
         if (root.lensActive)
-            s.push(`hqf_lens_image ${focus} ` + root.searchEngines.map((id) => shellEscape(root.engineById(id).url)).join(" "));
+            s.push(`hqf_lens_image ${focus} ` + root.searchEngines.map((id) => {
+                const e = root.engineById(id);
+                return [e.url, root.uploadActive ? (e.byUrl || "") : "", e.name].map((x) => shellEscape(x)).join(" ");
+            }).join(" "));
         if (root.ocrActive)
             s.push(`if hqf_has ${focus}; then hqf_ocr "$(hqf_path ${focus})"; fi`);
         if (gradia) {
@@ -543,10 +597,10 @@ Scope {
         } else {
             s.push("hqf_notify");
         }
-        // Path mode: Lens borrowed the clipboard for one paste per engine
-        // (hqf_lens_hold): wait for them, then put the path back. OCR, if on,
-        // does this wait itself and copies its text instead.
-        if (root.lensActive && !root.ocrActive && root.copyPath)
+        // Path or Link mode: Lens borrowed the clipboard for one paste per
+        // engine (hqf_lens_hold): wait for them, then put the path or link
+        // back. OCR, if on, does this wait itself and copies its text instead.
+        if (root.lensActive && !root.ocrActive && (root.copyPath || root.copyLink))
             s.push("hqf_lens_restore");
         s.push("hqf_linger");
         s.push("exit 0");
@@ -575,7 +629,7 @@ Scope {
         // Anything that may take a while: don't leave the frozen overlay up
         // meanwhile. grim has run by then (it starts at 100ms, this is 300ms).
         // Shrinking can take a second on a big screen too.
-        if (root.editActive || root.shareActive || root.lensActive || root.ocrActive || theme.saveOptimise)
+        if (root.editActive || root.shareActive || root.uploadActive || root.lensActive || root.ocrActive || theme.saveOptimise)
             hideOverlaysTimer.start();
     }
 
@@ -662,12 +716,14 @@ Scope {
     // With OCR or Path on (hqf_lens_hold=1) the image is offered for one paste
     // per engine, and hqf_lens_wait lets the text or path take over after that.
     readonly property string lensFn: `hqf_lens_pid=
+# hqf_lens FILE NPASTE URLS: put the image on the clipboard for the NPASTE
+# engines that need a paste (0: leave the clipboard alone, every engine
+# searches by link), then open every URL (one per line in URLS).
 hqf_lens() {
-    hqf_lf=$1; shift
-    if [ -n "$hqf_lens_hold" ]; then
-        # One paste per engine, then hqf_lens_wait lets OCR text or the path
-        # take the clipboard. Each wl-copy serves a single paste.
-        hqf_ln=$#
+    hqf_lf=$1; hqf_ln=$2
+    if [ "$hqf_ln" -gt 0 ] && [ -n "$hqf_lens_hold" ]; then
+        # One paste per engine, then hqf_lens_wait lets OCR text, the path
+        # or the link take the clipboard. Each wl-copy serves a single paste.
         # The trap stops the running wl-copy too when hqf_lens_wait gives up.
         (
             hqf_c=
@@ -681,16 +737,22 @@ hqf_lens() {
             done
         ) &
         hqf_lens_pid=$!
-    else
+    elif [ "$hqf_ln" -gt 0 ]; then
         # Nothing else wants the clipboard: the image stays until you copy
         # something else. hqf_copy has already put it there (with the PNG
         # browsers paste), so only copy if it couldn't.
         [ -n "$hqf_copied" ] || wl-copy --type image/png < "$hqf_lf" || return 1
     fi
     hqf_lok=
-    for hqf_u; do setsid -f xdg-open "$hqf_u" >/dev/null 2>&1 && hqf_lok=1; done
+    # One URL per line; no globbing ("?" in a URL is a glob character)
+    set -f; hqf_oifs=$IFS; IFS='
+'
+    for hqf_u in $3; do setsid -f xdg-open "$hqf_u" >/dev/null 2>&1 && hqf_lok=1; done
+    IFS=$hqf_oifs; set +f
     [ -n "$hqf_lok" ] || return 1
-    notify-send -a HyprQuickFrame -t 10000 'Image search' "Press Ctrl+V in each page to search your screenshot: $hqf_lens_names"
+    if [ "$hqf_ln" -gt 0 ]; then
+        notify-send -a HyprQuickFrame -t 10000 'Image search' "Press Ctrl+V in each page to search your screenshot: $hqf_lens_paste_names"
+    fi
 }
 # Wait until every engine has had its paste (max 5 minutes)
 hqf_lens_wait() {
@@ -705,6 +767,43 @@ hqf_lens_wait() {
     // put the text on the clipboard (replaces the image), notify with a preview.
     // A build in the repo (cargo build --release) wins over hqf-ocr on PATH,
     // so running from a checkout uses the code next to this file.
+    // hqf_upload I DEST: upload image I with hqf-upload (scripts/upload.rs,
+    // config from theme [upload]) and collect its link in hqf_links (one per
+    // line); the focused image's link is hqf_link. The file sent is the saved
+    // one, else a copy named like DEST (in the chosen type, stripped if
+    // asked), so the host sees a proper name. A build in the repo wins over
+    // hqf-upload on PATH.
+    readonly property string uploadLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-upload").toString().replace(/^file:\/\//, ""))
+    readonly property string uploadFn: `hqf_links=; hqf_link=; hqf_nlinks=0; hqf_upload_err=
+hqf_upload_bin=${shellEscape(root.uploadLocalBin)}
+hqf_upload() {
+    hqf_has "$1" || return 0
+    [ -x "$hqf_upload_bin" ] || hqf_upload_bin=$(command -v hqf-upload) || hqf_upload_bin=
+    if [ -z "$hqf_upload_bin" ]; then hqf_upload_err="hqf-upload not found (cargo build --release)"; return 0; fi
+    if [ -s "$hqf_dir/$1.out" ]; then hqf_uf=$(cat "$hqf_dir/$1.out")
+    else
+        hqf_un=$(basename -- "$2")
+        if hqf_conv "$1"; then hqf_us=$(hqf_conv_path "$1")
+        else hqf_us="$hqf_dir/$1.png"; hqf_un="\${hqf_un%.*}.png"; fi
+        mkdir -p "$hqf_dir/up$1" && cp -f "$hqf_us" "$hqf_dir/up$1/$hqf_un" || { hqf_upload_err="could not prepare the file"; return 0; }
+        hqf_uf="$hqf_dir/up$1/$hqf_un"
+    fi
+    if hqf_u=$(HQF_UPLOAD_EXPIRY="$hqf_expiry" HQF_UPLOAD_URL=${shellEscape(theme.uploadUrl)} HQF_UPLOAD_FILE_FIELD=${shellEscape(theme.uploadFileField)} HQF_UPLOAD_FIELDS=${shellEscape(theme.uploadFields.join("\n"))} HQF_UPLOAD_HEADERS=${shellEscape(theme.uploadHeaders.join("\n"))} HQF_UPLOAD_RESPONSE=${shellEscape(theme.uploadResponse)} HQF_UPLOAD_TIMEOUT=${shellEscape(theme.uploadTimeout)} "$hqf_upload_bin" "$hqf_uf" 2>"$hqf_dir/upload.err"); then
+        hqf_links="\${hqf_links:+$hqf_links
+}$hqf_u"; hqf_nlinks=$((hqf_nlinks + 1))
+        [ "$1" != "$hqf_focus" ] || hqf_link=$hqf_u
+    else hqf_upload_err=$(tail -n 1 "$hqf_dir/upload.err" | cut -c1-200); [ -n "$hqf_upload_err" ] || hqf_upload_err="hqf-upload failed"; fi
+}
+# Link mode: the links on the clipboard. If no upload worked, the image
+# instead, so you still have something to paste (and Lens keeps it).
+hqf_copy_link() {
+    if [ -n "$hqf_links" ]; then printf '%s' "$hqf_links" | wl-copy --type text/plain && hqf_copied=link
+    else hqf_lens_hold=; hqf_copy "$1" "$2"; fi
+}
+# Percent-encode a link for a search URL's query
+hqf_urlenc() { printf '%s' "$1" | sed 's/%/%25/g; s/:/%3A/g; s#/#%2F#g; s/?/%3F/g; s/&/%26/g; s/=/%3D/g; s/#/%23/g; s/+/%2B/g; s/ /%20/g'; }
+`
+
     // hqf-copy (scripts/clip.rs): a build in the repo wins over PATH, as for hqf-ocr
     readonly property string copyLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-copy").toString().replace(/^file:\/\//, ""))
     readonly property string ocrLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-ocr").toString().replace(/^file:\/\//, ""))
@@ -823,8 +922,11 @@ hqf_copy_path() {
     printf '%s' "$hqf_paths" | wl-copy --type text/plain && hqf_copied=path
 }
 hqf_lens_restore() {
-    [ -n "$hqf_paths" ] || return 0
-    hqf_lens_wait; printf '%s' "$hqf_paths" | wl-copy --type text/plain
+    # Nothing to put back if no engine needed a paste (no hold ran)
+    [ -n "$hqf_lens_pid" ] || return 0
+    hqf_r=$hqf_paths; [ "$hqf_copied" != link ] || hqf_r=$hqf_links
+    [ -n "$hqf_r" ] || return 0
+    hqf_lens_wait; printf '%s' "$hqf_r" | wl-copy --type text/plain
 }
 # hqf_convert SRC DST: write SRC in format $hqf_fmt with ImageMagick 7
 # (magick) or 6 (convert). The "FMT:" prefix picks the coder, whatever the
@@ -957,14 +1059,31 @@ hqf_share_clipboard() {
     [ "$hqf_nshared" -gt 0 ] || return 0
     sleep 0.2; timeout 5 kdeconnect-cli -d "$hqf_dev" --send-clipboard >/dev/null 2>&1
 }
-# hqf_lens_image I URL...: image search for image I on every engine URL.
+# hqf_lens_image I [PAGE TEMPLATE NAME]...: image search for image I. An
+# engine with a TEMPLATE searches by the uploaded link ($hqf_link) when
+# there is one; the rest open PAGE, where you paste the image.
 # The image goes to other sites: hqf_clip_png strips its metadata if asked
+hqf_lens_paste_names=; hqf_lens_link_names=
 hqf_lens_image() {
     hqf_has "$1" || return 0
     hqf_clip_png "$1"
     hqf_l=$hqf_cl
     shift
-    if hqf_lens "$hqf_l" "$@"; then hqf_lensed=1; else hqf_lens_err=1; fi
+    hqf_lurls=; hqf_lnp=0; hqf_ph='{url}'
+    hqf_lenc=; [ -z "$hqf_link" ] || hqf_lenc=$(hqf_urlenc "$hqf_link")
+    while [ $# -ge 3 ]; do
+        if [ -n "$2" ] && [ -n "$hqf_lenc" ]; then
+            hqf_lu="\${2%%"$hqf_ph"*}$hqf_lenc\${2#*"$hqf_ph"}"
+            hqf_lens_link_names="\${hqf_lens_link_names:+$hqf_lens_link_names, }$3"
+        else
+            hqf_lu=$1; hqf_lnp=$((hqf_lnp + 1))
+            hqf_lens_paste_names="\${hqf_lens_paste_names:+$hqf_lens_paste_names, }$3"
+        fi
+        hqf_lurls="\${hqf_lurls:+$hqf_lurls
+}$hqf_lu"
+        shift 3
+    done
+    if hqf_lens "$hqf_l" "$hqf_lnp" "$hqf_lurls"; then hqf_lensed=1; else hqf_lens_err=1; fi
 }
 hqf_note() { if [ -n "$hqf_body" ]; then hqf_body="$hqf_body
 $1"; else hqf_body=$1; fi; }
@@ -985,6 +1104,9 @@ hqf_notify() {
     # longer on the clipboard, so say nothing about the clipboard here
     if [ -n "$hqf_ocr_ok" ]; then :
     elif [ -n "$hqf_path_err" ] && [ -z "$hqf_copied" ]; then hqf_note "Path not copied: could not keep the file in \${TMPDIR:-/tmp}"
+    elif [ "$hqf_copied" = link ]; then
+        if [ "$hqf_nlinks" -gt 1 ]; then hqf_note "$hqf_nlinks links copied to clipboard"; else hqf_note "Link copied to clipboard"; fi
+        [ -n "$hqf_title" ] || hqf_title="Screenshot Uploaded"
     elif [ "$hqf_copied" = path ]; then
         if [ "$hqf_npaths" -gt 1 ]; then hqf_note "$hqf_npaths paths copied to clipboard"; else hqf_note "Path copied to clipboard"; fi
         [ -n "$hqf_title" ] || hqf_title="Screenshot Path Copied"
@@ -996,7 +1118,16 @@ hqf_notify() {
     elif [ "$hqf_nshared" -eq 1 ]; then hqf_note "Sent to phone"; fi
     if [ -n "$hqf_share_nodev" ]; then hqf_note "Not shared: no reachable KDE Connect device"; fi
     if [ -n "$hqf_share_err" ]; then hqf_note "Sharing to phone failed"; fi
-    if [ -n "$hqf_lensed" ]; then hqf_note "Image search opened ($hqf_lens_names): press Ctrl+V in each"; fi
+    if [ "$hqf_nlinks" -gt 0 ]; then
+        [ -n "$hqf_title" ] || hqf_title="Screenshot Uploaded"
+        if [ "$hqf_nlinks" -gt 1 ]; then hqf_note "$hqf_nlinks uploaded, links expire in $hqf_expiry:"; else hqf_note "Uploaded, link expires in $hqf_expiry:"; fi
+        hqf_note "$hqf_links"
+    fi
+    if [ -n "$hqf_upload_err" ]; then hqf_note "Upload failed: $hqf_upload_err"; fi
+    if [ -n "$hqf_lensed" ]; then
+        [ -z "$hqf_lens_link_names" ] || hqf_note "Image search by link: $hqf_lens_link_names"
+        [ -z "$hqf_lens_paste_names" ] || hqf_note "Image search opened ($hqf_lens_paste_names): press Ctrl+V in each"
+    fi
     if [ -n "$hqf_lens_err" ]; then hqf_note "Could not open image search"; fi
     [ -n "$hqf_body" ] || return 0
     [ -n "$hqf_title" ] || hqf_title="Screenshot"
@@ -1329,6 +1460,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             Shortcut {
+                sequence: "u"
+                enabled: !root.capturing && !root.picking && root.shown("upload")
+                onActivated: root.uploadActive = !root.uploadActive
+            }
+
+            Shortcut {
                 sequence: "k"
                 enabled: !root.capturing && !root.picking && root.shown("share")
                 onActivated: {
@@ -1385,7 +1522,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 selection: regionSelection
                 // Lens/share send the capture away (and ocr replaces the clipboard):
                 // a stray click must not capture the whole monitor then
-                requireDrag: root.lensActive || root.shareActive || root.ocrActive
+                requireDrag: root.lensActive || root.shareActive || root.uploadActive || root.ocrActive
                 offsetX: overlay.modelData.x
                 offsetY: overlay.modelData.y
                 dimOpacity: overlay.themeRef.dimOpacity
@@ -1429,6 +1566,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 tempActive: root.tempActive
                 editActive: root.editActive
                 shareActive: root.shareActive
+                uploadActive: root.uploadActive
                 lensActive: root.lensActive
                 ocrActive: root.ocrActive
                 theme: overlay.themeRef
@@ -1458,6 +1596,11 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onOcrToggled: {
                     if (!root.capturing)
                         root.ocrActive = true;
+
+                }
+                onUploadToggled: {
+                    if (!root.capturing)
+                        root.uploadActive = true;
 
                 }
                 onShareToggled: {
@@ -1596,6 +1739,32 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (Name, Type, ...), so this control's
+                // hover tip is drawn over the pills
+                z: 2
+                id: uploadToggleButton
+
+                tipTheme: overlay.themeRef
+                tipTitle: "Upload (link expires in " + root.uploadExpiry + ")"
+                tipKey: "U"
+                tipText: "Uploads each capture to " + (overlay.themeRef.uploadUrl ? overlay.themeRef.uploadUrl.replace(/^https?:\/\/([^\/]+).*$/, "$1") : "Litterbox") + " and copies the link. Anyone with the link can see it. Click to turn off."
+
+                visible: overlay.isFocused && !root.capturing && !root.picking
+                active: root.uploadActive
+                icon: ""
+                imageSource: Qt.resolvedUrl("assets/icons/upload.svg")
+                iconColor: overlay.themeRef.toggleUpload
+                backgroundColor: overlay.themeRef.toggleBackground
+                shadowColor: overlay.themeRef.toggleShadow
+                borderColor: overlay.themeRef.barBorder
+                borderWidth: 1
+                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0)
+                targetY: segmentedControl.y + segmentedControl.height / 2
+                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("upload") - width / 2
+                onClicked: root.uploadActive = false
+            }
+
+            QuickToggle {
                 // Above the pill row (File type, Clipboard, Metadata), so
                 // this control's hover tip is drawn over the pills
                 z: 2
@@ -1615,7 +1784,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0)
+                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
                 sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("ocr") - width / 2
                 onClicked: root.ocrActive = false
@@ -1652,9 +1821,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     visible: root.shown("clipboard")
                     theme: overlay.themeRef
                     title: "Clipboard"
-                    label: root.copyPath ? "Path" : root.copyNone ? "None" : "Image"
+                    label: root.copyPath ? "Path" : root.copyNone ? "None" : root.copyLink ? "Link" : "Image"
                     tipKey: "C"
-                    tipDescription: "Copy the image, the file's path as text, or nothing (save only; not with Temp). With Temp and Path the file is kept in /tmp. Click to switch; the default comes from config.toml."
+                    tipDescription: "Copy the image, the file's path as text, the upload's link (with Upload on), or nothing (save only; not with Temp or Lens). With Temp and Path the file is kept in /tmp. Click to switch; the default comes from config.toml."
                     onClicked: root.cycleClipboard()
                 }
 
@@ -1678,6 +1847,15 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     onClicked: root.openEngines()
                 }
 
+                FileTypeButton {
+                    visible: root.uploadActive && root.shown("upload")
+                    theme: overlay.themeRef
+                    title: "Keep"
+                    label: root.uploadExpiry
+                    tipDescription: "How long the upload's link works: 1h, 12h, 24h or 72h. Click to switch; the default comes from config.toml."
+                    onClicked: root.cycleExpiry()
+                }
+
             }
 
             EnginePicker {
@@ -1686,6 +1864,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 visible: root.enginePicking && overlay.isFocused
                 theme: overlay.themeRef
                 engines: root.searchEngineList
+                byLink: root.uploadActive
                 selected: root.enginePending
                 index: root.engineIndex
                 onHovered: (i) => {

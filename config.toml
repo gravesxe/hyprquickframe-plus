@@ -27,6 +27,7 @@ annotationTool = "satty"
 # Temp always stay. Any of:
 #   "lens"          Lens tab (image search; its Search pill and Shift+L too)
 #   "share"         Share tab (KDE Connect)
+#   "upload"        Upload tab, its Keep pill and the U key
 #   "ocr"           Text tab (OCR)
 #   "screen"        This screen button
 #   "all"           All monitors, combined button
@@ -59,6 +60,8 @@ temp = "#58a6ff"
 lens = "#E67E22"
 # OCR (extract text) toggle icon color
 ocr = "#9B59B6"
+# Upload toggle icon color
+upload = "#3FB950"
 
 [share]
 # Icon color when device is reachable
@@ -91,9 +94,40 @@ timeout = 120
 # their spacing. false = keep the model's text as it is.
 tidy = true
 
+[upload]
+# Upload each screenshot to a temporary public host and copy the link (key U).
+# Anyone with the link can see the image until it expires, and the host gets
+# the image and your IP address. Off by default; true turns it on for every
+# screenshot (the Upload tab turns it off again for one).
+enabled = false
+# How long the link works: "1h", "12h", "24h" or "72h". The Keep button
+# (shown while Upload is on) changes it for that one screenshot.
+expiry = "24h"
+# Service. Empty url = Litterbox (litterbox.catbox.moe: free, no account,
+# files up to 1 GB, deleted after the expiry); the four keys below are then
+# not used. Any other host that takes a multipart/form-data POST works:
+# Catbox, a 0x0-style host, Zipline, XBackBone, Chibisafe, your own server...
+url = ""
+# Form field that carries the file
+fileField = "file"
+# Extra form fields, "name=value". Placeholders: {expiry} ("24h"), {hours}
+# (24), {seconds} (86400), {env:NAME} (an env var, for tokens)
+# Example (0x0-style host): fields = ["expires={hours}"]
+fields = []
+# Extra headers, "Name: value", same placeholders. Keep tokens out of this
+# file: headers = ["Authorization: Bearer {env:MY_UPLOAD_TOKEN}"]
+headers = []
+# Where the link is in the reply: empty = the reply is the link as plain
+# text; otherwise a JSON path such as "data.link" or "files.0.url"
+response = ""
+# Seconds before giving up (per network operation)
+timeout = 120
+
 [search]
 # Image search engines opened by the Lens action (key L). Each opens in your
 # browser with the screenshot on the clipboard: press Ctrl+V in each page.
+# With Upload on, Google Lens, Yandex, Bing, TinEye and Sogou search by the
+# uploaded link instead, with no paste.
 # Any of: "google" (Google Lens), "yandex", "bing", "tineye", "lenso",
 # "baidu", "sogou" (click the camera icon first), "shutterstock" (click
 # "Search by image" first), or "all".
@@ -116,6 +150,7 @@ format = "jpeg"
 quality = 0
 # What goes on the clipboard: "image" (the picture), "path" (the file's
 # full path, as text) or "none" (nothing; the screenshot is only saved).
+# With Upload on it starts as the link instead (Link in the overlay).
 # With Temp and "path", the file is kept in /tmp/hyprquickframe-plus-<uid>/
 # so the path stays valid. "none" can't be used with Temp (nothing would be
 # kept) or with Lens (it needs the image to paste): they switch it to "image".

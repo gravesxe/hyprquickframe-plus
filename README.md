@@ -1,6 +1,6 @@
 # hyprquickframe-plus
 
-My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, image search (Google Lens, Yandex, TinEye and more), local OCR, and actions you can combine.
+My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, image search (Google Lens, Yandex, TinEye and more), local OCR, optional upload for a link, and actions you can combine.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -14,9 +14,11 @@ Multi-monitor capture stitches all monitors into one image, or saves one image p
 
 Image search opens one or more engines (Google Lens, Yandex, Bing, TinEye, Lenso.ai, Baidu, Sogou, Shutterstock) in your browser with the screenshot on the clipboard. Nothing uploads by itself; you paste it yourself.
 
+Upload (off by default) puts the screenshot on a temporary public host and copies the link, so it embeds in Discord and other apps. Litterbox is the default host; links last 1, 12, 24 or 72 hours. Any other host with an upload API works too, your own included. With Upload on, image search uses the link where the engine allows it, so there is nothing to paste.
+
 OCR copies the text from a screenshot. Maths comes out as LaTeX and code as code blocks. It runs on a local model (Ollama, `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
 
-Edit, Temp, Share, Lens and OCR can all be on at once.
+Edit, Temp, Share, Upload, Lens and OCR can all be on at once.
 
 Hover tips show a name and key after 1 second over icon buttons, then a description after 2 seconds.
 
@@ -32,11 +34,12 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `e`: toggle Edit
 - `t`: toggle Temp
 - `k`: toggle KDE Share
+- `u`: toggle Upload
 - `l`: toggle image search (Lens)
 - `shift + l`: pick the image search engines, for this screenshot
 - `o`: toggle OCR
 - `f`: choose the file type for this screenshot
-- `c`: copy the image, its file path, or nothing, for this screenshot
+- `c`: copy the image, its file path, the upload link, or nothing, for this screenshot
 - `m`: strip or keep the image's metadata, for this screenshot
 - `n`: date or random file name, for this screenshot
 - `esc` / `q`: quit
@@ -51,26 +54,29 @@ Every capture goes through the same steps:
 
 1. **Capture** into a private temp directory (`mktemp -d` under `$XDG_RUNTIME_DIR`, or `/tmp` if that is unset). It is deleted on exit.
 2. **Edit** (optional) in satty. Copy or press Enter to keep the result, or `Ctrl+S` to save. Closing satty without either drops that image.
-3. **Clipboard:** the image is copied in the chosen file type, together with a PNG and the file itself, so it pastes in any app (see [Pasting in any app](#pasting-in-any-app)). In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)).
+3. **Clipboard:** the image is copied in the chosen file type, together with a PNG and the file itself, so it pastes in any app (see [Pasting in any app](#pasting-in-any-app)). In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)). With Upload on it gets the link instead, after the upload.
 4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on. Before that the file is shrunk losslessly and its metadata stripped (see [Metadata and lossless shrinking](#metadata-and-lossless-shrinking)).
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
-6. **Lens** (image search) opens every chosen engine in your browser with the image on the clipboard. Press `Ctrl+V` in each page (see [Image search](#image-search)).
-7. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you have pasted once in each engine's page, or after 5 minutes.
-8. One notification lists what happened.
+6. **Upload** (optional) to a temporary host, and copy the link (see [Upload](#upload)).
+7. **Lens** (image search) opens every chosen engine in your browser with the image on the clipboard. Press `Ctrl+V` in each page (see [Image search](#image-search)).
+8. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you have pasted once in each engine's page, or after 5 minutes.
+9. One notification lists what happened.
 
-With Share, Lens or OCR on, a plain click in region mode does nothing. A stray click can't send the whole screen.
+With Share, Upload, Lens or OCR on, a plain click in region mode does nothing. A stray click can't send the whole screen.
 
-`Shift+a` captures all monitors at the same instant, then opens each one in the editor in turn. Clipboard, Lens and OCR use the focused monitor's image. Share sends every monitor's image.
+`Shift+a` captures all monitors at the same instant, then opens each one in the editor in turn. Clipboard, Lens and OCR use the focused monitor's image. Share and Upload send every monitor's image.
 
-gradia is used only for Edit on its own (or with `Shift+a`). It starts detached, so the app can't wait for its result. If Temp, Share, Lens or OCR is also on, Edit uses satty.
+gradia is used only for Edit on its own (or with `Shift+a`). It starts detached, so the app can't wait for its result. If Temp, Share, Upload, Lens or OCR is also on, Edit uses satty.
 
 ### Privacy
 
-Image search uploads nothing itself. The image goes to a site only when you paste it in that site's page. Pasting is also the only way that works for Lens: it ties results to the browser session that uploaded the image, so a link from another uploader gives "Expired visual search".
+Nothing is uploaded unless Upload is on. Without it, image search uploads nothing itself: the image goes to a site only when you paste it in that site's page. Pasting is also the only way that works for Lens: it ties results to the browser session that uploaded the image, so a link from another uploader gives "Expired visual search".
+
+With Upload on, the screenshot goes to the upload host (Litterbox by default) and anyone with the link can see it until it expires. The host also sees your IP address. Engines that search by link fetch the image from there. Turn Upload off for anything private.
 
 OCR sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine.
 
-Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image stays in the temp directory until they finish.
+Temp keeps nothing in `~/Pictures`. Upload, Lens and OCR still work with Temp; the image stays in the temp directory until they finish.
 
 ## Requirements
 
@@ -84,7 +90,8 @@ Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image
 8. `xdg-utils` (optional, for Lens)
 9. `oxipng` and `jpegtran` (from libjpeg-turbo) (optional, for smaller PNG and JPEG files)
 10. The `hqf-copy` helper (recommended, so JPG, WebP and other types paste in every app; without it the clipboard gets a PNG). Build it with `cargo build --release` in the repo (the Nix package ships it).
-11. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
+11. The `hqf-upload` helper (optional, for Upload). Built with the others.
+12. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
 
 ## Installation
 
@@ -109,7 +116,7 @@ ln -s ~/.local/share/hyprquickframe-plus/bin/hyprquickframe-plus ~/.local/bin/hy
 hyprquickframe-plus
 ```
 
-For pasting in any file type, OCR and the Noctalia theme sync, build the Rust helpers once (needs `cargo`). The overlay finds `target/release/hqf-copy` and `hqf-ocr` on its own:
+For pasting in any file type, Upload, OCR and the Noctalia theme sync, build the Rust helpers once (needs `cargo`). The overlay finds `target/release/hqf-copy`, `hqf-upload` and `hqf-ocr` on its own:
 
 ```bash
 cd ~/.local/share/hyprquickframe-plus && cargo build --release
@@ -154,6 +161,7 @@ The flake also ships a Home Manager module. It installs the package and writes `
         model = "qwen2.5vl:7b";
       };
       search.engines = [ "google" "yandex" "tineye" ];
+      upload.expiry = "12h";
     };
   };
 }
@@ -188,6 +196,7 @@ programs.hyprquickframe-plus.settings = {
     edit = "#79c0ff";
     temp = "#58a6ff";
     lens = "#E67E22";
+    upload = "#3FB950";
     ocr = "#9B59B6";
     shadow = "#80000000";
   };
@@ -213,11 +222,14 @@ Mode (pick one):
   -r, --region   -w, --window   --screen   -A, --all   -S, --all-separate
 
 Actions (combine freely):
-  -a, --action LIST    comma, + or space separated: edit, temp, share, lens, ocr
+  -a, --action LIST    comma, + or space separated: edit, temp, share, upload, lens, ocr
   -e, --edit           open in satty (or gradia) first
   -t, --temp           clipboard only, save nothing
   -s, --share          send to your phone over KDE Connect
+  -u, --upload         upload to a temporary public host and copy the link
+  --expiry TIME        how long the link works: 1h, 12h, 24h or 72h
   -l, --lens           image search: open the engines, paste with Ctrl+V
+                       (with -u, engines that can search by link do so)
   --engines LIST       engines for -l: google, yandex, bing, tineye, lenso,
                        baidu, sogou, shutterstock or all (comma separated)
   -o, --ocr            copy the text instead of the image
@@ -247,6 +259,7 @@ hyprquickframe-plus -m region -a edit,share
 hyprquickframe-plus -f webp                # region, saved as WebP (this run only)
 hyprquickframe-plus --screen -f ask        # focused monitor, pick the type first
 hyprquickframe-plus -t -l --engines google,yandex,tineye   # region, search it on three engines
+hyprquickframe-plus -t -u --expiry 1h      # region, upload, copy the link, save nothing
 ```
 
 It finds Quickshell as `quickshell`, `qs` or `noctalia-qs`, and finds `shell.qml` next to itself, in `~/.config/quickshell/HyprQuickFrame`, or in `/usr/share/hyprquickframe-plus`. Set `HQF_DIR` if yours lives elsewhere.
@@ -338,6 +351,7 @@ hide = ["share", "ocr"]
 | --- | --- |
 | `lens` | the Lens tab, its Search pill and `Shift+L` |
 | `share` | the Share tab |
+| `upload` | the Upload tab, its Keep pill and `u` |
 | `ocr` | the Text (OCR) tab |
 | `screen` | the This screen button |
 | `all` | the All monitors, combined button |
@@ -405,6 +419,8 @@ In path mode the clipboard gets the saved file's path. With several monitors (`S
 - With OCR, the text replaces the path, as it does the image.
 - With Share, the phone gets the file but not the clipboard, since a local path is no use there.
 
+With Upload on, the cycle gains **Link**, and Upload starts on it (see [Upload](#upload)). None is still allowed with Upload, unless Temp or Lens is on.
+
 ### Random file names
 
 ```toml
@@ -427,7 +443,7 @@ stripMetadata = true
 optimise = true
 ```
 
-**Metadata.** A plain grim capture has none, but ImageMagick writes the capture date and time into PNGs, and an editor may add its own tags. With `stripMetadata` on, everything that leaves the app has them removed: the saved file, the clipboard, KDE Connect and the image you paste into image search. The **Metadata** button next to Clipboard (or `m`) switches between Strip and Keep for this screenshot only. `--metadata keep` (or `HQF_METADATA=keep`) sets the starting value for one run.
+**Metadata.** A plain grim capture has none, but ImageMagick writes the capture date and time into PNGs, and an editor may add its own tags. With `stripMetadata` on, everything that leaves the app has them removed: the saved file, the clipboard, KDE Connect, the upload and the image you paste into image search. The **Metadata** button next to Clipboard (or `m`) switches between Strip and Keep for this screenshot only. `--metadata keep` (or `HQF_METADATA=keep`) sets the starting value for one run.
 
 **Lossless shrinking.** With `optimise` on, each file is re-encoded in a few lossless ways, and the smallest one is kept, but only if it is smaller than the normal file *and* ImageMagick confirms every pixel is identical. If neither holds, the normal file is kept as it is, so a file never gets bigger or changes how it looks. What it tries:
 
@@ -437,6 +453,55 @@ optimise = true
 - WebP, AVIF, HEIC and JXL are lossy by default, so there is nothing lossless to gain; QOI, BMP and others have no options. These are left alone.
 
 This keeps the smallest of the encodings tried. It can't prove no smaller file exists; finding the smallest possible PNG is not practical. Shrinking runs after the clipboard copy, so the clipboard doesn't wait. A large PNG takes a few seconds, while the overlay is already gone. With Temp and only the image copied, nothing is kept, so it is skipped. The notification shows how much was saved.
+
+### Upload
+
+Upload is off by default. Turn it on for one screenshot with the **Upload** tab (or `u`), or for every screenshot in `config.toml`:
+
+```toml
+[upload]
+# true = Upload is on for every screenshot (the Upload tab turns it off for one)
+enabled = false
+# How long the link works: "1h", "12h", "24h" or "72h"
+expiry = "24h"
+```
+
+The screenshot is uploaded in the chosen file type, with its file name, and the link goes on the clipboard. Paste it in Discord or any chat and it shows as an embed. The notification shows the link and when it expires.
+
+While Upload is on, a **Keep** pill joins the row above the bar. Click it to cycle 1h → 12h → 24h → 72h for this screenshot. `--expiry 1h` (or `HQF_EXPIRY=1h`) sets the starting value for one run.
+
+- The Clipboard pill starts on **Link**. You can still switch it to Image or Path; the link is then only in the notification.
+- With Temp, nothing is saved, but the upload still happens.
+- With several monitors (`Shift+a`), every image is uploaded and the links are copied one per line.
+- With OCR, the text replaces the link on the clipboard, as it does the image.
+- If the upload fails, the image is copied instead and the notification says why.
+
+Anyone with the link can see the image until it expires (see [Privacy](#privacy)).
+
+#### Other hosts
+
+By default the screenshot goes to [Litterbox](https://litterbox.catbox.moe): free, no account, files up to 1 GB, deleted after the expiry. Any host that takes a `multipart/form-data` upload works instead: Catbox, a 0x0-style host, Zipline, XBackBone, Chibisafe or your own server.
+
+```toml
+[upload]
+# Empty = Litterbox, and the keys below are not used
+url = "https://example.com/api/upload"
+# Form field that carries the file
+fileField = "file"
+# Extra form fields, "name=value"
+fields = ["expires={hours}"]
+# Extra headers, "Name: value"
+headers = ["Authorization: Bearer {env:MY_UPLOAD_TOKEN}"]
+# Where the link is in the reply: empty = the reply is the link as plain text,
+# otherwise a JSON path such as "data.link" or "files.0.url"
+response = "files.0.url"
+# Seconds before giving up
+timeout = 120
+```
+
+Fields and headers can use `{expiry}` (`24h`), `{hours}` (`24`), `{seconds}` (`86400`) and `{env:NAME}` (an environment variable). Keep tokens in an environment variable rather than in `config.toml`, which is a world-readable file in the Nix store with Home Manager. Not every host deletes files after the expiry: that depends on the host, not on this setting.
+
+The upload uses `http_proxy`, `https_proxy` and `no_proxy` like OCR does. It needs the `hqf-upload` helper (see [Requirements](#requirements)).
 
 ### Image search
 
@@ -448,16 +513,16 @@ The Lens action (`l`) opens image search engines in your browser and puts the sc
 engines = ["google"]
 ```
 
-| Engine | id | In the page |
-| --- | --- | --- |
-| Google Lens | `google` | `Ctrl+V` |
-| Yandex Images | `yandex` | `Ctrl+V` |
-| Bing Visual Search | `bing` | `Ctrl+V` |
-| TinEye | `tineye` | `Ctrl+V` |
-| Lenso.ai | `lenso` | `Ctrl+V` |
-| Baidu | `baidu` | `Ctrl+V` |
-| Sogou | `sogou` | click the camera icon, then `Ctrl+V` |
-| Shutterstock | `shutterstock` | click "Search by image", then `Ctrl+V` |
+| Engine | id | In the page | With Upload on |
+| --- | --- | --- | --- |
+| Google Lens | `google` | `Ctrl+V` | searches by link |
+| Yandex Images | `yandex` | `Ctrl+V` | searches by link |
+| Bing Visual Search | `bing` | `Ctrl+V` | searches by link |
+| TinEye | `tineye` | `Ctrl+V` | searches by link |
+| Lenso.ai | `lenso` | `Ctrl+V` | `Ctrl+V` |
+| Baidu | `baidu` | `Ctrl+V` | `Ctrl+V` |
+| Sogou | `sogou` | click the camera icon, then `Ctrl+V` | searches by link |
+| Shutterstock | `shutterstock` | click "Search by image", then `Ctrl+V` | same as without |
 
 With Lens on, a **Search** button joins the pills above the bar and shows the engines (`Google Lens`, `Yandex +2`, `All`). Click it (or press `Shift+L`) to open a list where you can tick any number of engines, or All. Arrow keys or `Tab` move, `Space` ticks, `Enter` confirms (and turns Lens on, if `Shift+L` opened the list), `Esc` or right-click closes. The choice applies to this screenshot only; the next one starts from `config.toml` again. `--engines google,yandex` (or `HQF_ENGINES`) sets the starting list for one run.
 
@@ -468,7 +533,9 @@ The image stays on the clipboard until you copy something else, so you can paste
 
 If you don't paste in every page, they take over after 5 minutes. Clipboard None isn't available with Lens, since there would be nothing to paste.
 
-Every engine opens its own tab, and each one sees the image only when you paste it there (see [Privacy](#privacy)).
+With Upload on, engines that can search by link get the uploaded link in the page address, and the results load with nothing to paste. The picker marks them "by link, no paste". The rest still need `Ctrl+V`: the image is offered for one paste in each of their pages, then the link comes back. If the upload fails, every engine falls back to pasting.
+
+Every engine opens its own tab. Without Upload, each one sees the image only when you paste it there (see [Privacy](#privacy)).
 
 ### OCR
 
@@ -518,6 +585,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr 
 - `HQF_METADATA`: `strip` or `keep`, same as `--metadata`
 - `HQF_ENGINES`: image search engines, same as `--engines`
 - `HQF_NAME`: `date` or `random`, same as `--name`
+- `HQF_EXPIRY`: `1h`, `12h`, `24h` or `72h`, same as `--expiry`
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`, `HQF_OCR_TIDY`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 

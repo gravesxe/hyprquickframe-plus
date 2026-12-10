@@ -36,8 +36,16 @@ Actions (what to do with the capture; combine freely):
   -e, --edit           Open the capture in satty (or gradia) first
   -t, --temp           Clipboard only. Do not save to ~/Pictures/Screenshots
   -s, --share          Send to your phone over KDE Connect
+  -u, --upload         Upload to a temporary public host (Litterbox by
+                       default, see [upload] in config.toml) and copy
+                       the link. Anyone with the link can see the image
+      --expiry TIME    How long the upload's link works: 1h, 12h, 24h
+                       or 72h. Default: [upload] expiry in config.toml
+                       (24h). The Keep button changes it for that
+                       screenshot only
   -l, --lens           Image search: open the engines in your browser
-                       with the capture on the clipboard (paste with Ctrl+V)
+                       with the capture on the clipboard (paste with Ctrl+V).
+                       With -u, engines that can search by link do so
       --engines LIST   Image search engines for -l, separated by commas:
                        google, yandex, bing, tineye, lenso, baidu, sogou,
                        shutterstock, or all. Default: [search] engines in
@@ -83,17 +91,19 @@ Examples:
   $PROG -f webp                  Region, saved as WebP (this run only)
   $PROG --screen -f ask          Focused monitor, choose the format first
   $PROG -c path                  Region, copy the saved file's path
+  $PROG -t -u                    Region, upload, copy the link, save nothing
   $PROG -l --engines google,yandex,tineye
                                  Region, search it on three engines
 
-Keys inside the overlay: r w s a A(shift+a) e t k l L(shift+l) o f c m n,
+Keys inside the overlay: r w s a A(shift+a) e t k u l L(shift+l) o f c m n,
 esc/q to quit.
 
 Environment:
   HQF_MODE, HQF_ACTION, HQF_FORMAT, HQF_CLIPBOARD, HQF_METADATA, HQF_ENGINES,
-  HQF_NAME
+  HQF_NAME, HQF_EXPIRY
                          Same as --mode, --action, --format, --clipboard,
-                         --metadata, --engines and --name. Options win.
+                         --metadata, --engines, --name and --expiry.
+                         Options win.
   HQF_DIR                Directory holding shell.qml, if it is somewhere odd.
 
 Config: ~/.config/hyprquickframe-plus/config.toml (see the README).
@@ -113,6 +123,7 @@ clipboard=""
 metadata=""
 engines=""
 name=""
+expiry=""
 dry_run=0
 
 set_mode() {
@@ -127,13 +138,13 @@ set_mode() {
 add_actions() {
     for a in $(printf '%s' "$1" | tr 'A-Z,+' 'a-z  '); do
         case "$a" in
-            edit|temp|share|lens|ocr)
+            edit|temp|share|upload|lens|ocr)
                 case ",$actions," in
                     *",$a,"*) ;;
                     *) actions="${actions:+$actions,}$a" ;;
                 esac
                 ;;
-            *) die "unknown action '$a' (use: edit, temp, share, lens, ocr)" ;;
+            *) die "unknown action '$a' (use: edit, temp, share, upload, lens, ocr)" ;;
         esac
     done
 }
@@ -176,6 +187,14 @@ set_engines() {
     engines="$e"
 }
 
+set_expiry() {
+    m=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    case "$m" in
+        1h|12h|24h|72h) expiry="$m" ;;
+        *) die "bad expiry '$1' (use: 1h, 12h, 24h or 72h)" ;;
+    esac
+}
+
 set_name() {
     m=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
     case "$m" in
@@ -204,6 +223,9 @@ while [ $# -gt 0 ]; do
         -e|--edit) add_actions edit ;;
         -t|--temp) add_actions temp ;;
         -s|--share) add_actions share ;;
+        -u|--upload) add_actions upload ;;
+        --expiry) need_value "$1" $#; set_expiry "$2"; shift ;;
+        --expiry=*) set_expiry "${1#*=}" ;;
         -l|--lens) add_actions lens ;;
         -o|--ocr) add_actions ocr ;;
         -f|--format) need_value "$1" $#; set_format "$2"; shift ;;
@@ -269,6 +291,7 @@ fi
 [ -z "$metadata" ] || export HQF_METADATA="$metadata"
 [ -z "$engines" ] || export HQF_ENGINES="$engines"
 [ -z "$name" ] || export HQF_NAME="$name"
+[ -z "$expiry" ] || export HQF_EXPIRY="$expiry"
 
 if [ "$dry_run" -eq 1 ]; then
     echo "HQF_MODE=${HQF_MODE:-}"
@@ -278,6 +301,7 @@ if [ "$dry_run" -eq 1 ]; then
     echo "HQF_METADATA=${HQF_METADATA:-}"
     echo "HQF_ENGINES=${HQF_ENGINES:-}"
     echo "HQF_NAME=${HQF_NAME:-}"
+    echo "HQF_EXPIRY=${HQF_EXPIRY:-}"
     echo "QS_DISABLE_DMABUF=${QS_DISABLE_DMABUF:-}"
     echo "run: ${qs:-quickshell} -p $shell_dir -n"
     exit 0

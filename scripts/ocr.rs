@@ -28,7 +28,9 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::LazyLock;
-use std::time::Duration;
+
+#[path = "net.rs"]
+mod net;
 
 use base64::Engine;
 use regex::{Captures, Regex};
@@ -103,48 +105,6 @@ fn parse_timeout(s: &str) -> f64 {
     }
 }
 
-// ---- proxy (same rules as Python's urllib: lowercase var wins, no_proxy) ----
-
-fn env_any_case(name: &str) -> Option<String> {
-    [name.to_lowercase(), name.to_uppercase()]
-        .iter()
-        .find_map(|k| env::var(k).ok().filter(|v| !v.is_empty()))
-}
-
-/// Whether `authority` (host or host:port) is excluded by a no_proxy list.
-fn bypass_proxy(no_proxy: &str, authority: &str) -> bool {
-    if no_proxy.trim() == "*" {
-        return true;
-    }
-    let host = authority.to_lowercase();
-    let host_only = match host.rsplit_once(':') {
-        Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h.to_string(),
-        _ => host.clone(),
-    };
-    no_proxy
-        .split(',')
-        .map(|n| strip(n).trim_start_matches('.').to_lowercase())
-        .filter(|n| !n.is_empty())
-        .any(|name| {
-            [&host_only, &host].iter().any(|h| {
-                *h == &name || (h.len() > name.len() + 1 && h.ends_with(&format!(".{name}")))
-            })
-        })
-}
-
-fn proxy_for(url: &str) -> Option<String> {
-    let (scheme, rest) = url.split_once("://")?;
-    let proxy = env_any_case(&format!("{}_proxy", scheme.to_lowercase()))?;
-    let authority = rest.split(['/', '?', '#']).next()?;
-    let authority = authority.rsplit('@').next()?;
-    if let Some(np) = env_any_case("no_proxy")
-        && bypass_proxy(&np, authority)
-    {
-        return None;
-    }
-    Some(proxy)
-}
-
 // ---- HTTP ----
 
 enum Fail {
@@ -162,18 +122,9 @@ struct Client {
 
 impl Client {
     fn new(url: &str, timeout: f64) -> Result<Self, Fail> {
-        let t = Duration::from_secs_f64(timeout);
-        // Per-operation timeouts, like Python's socket timeout.
-        let mut b = ureq::AgentBuilder::new()
-            .timeout_connect(t)
-            .timeout_read(t)
-            .timeout_write(t);
-        if let Some(p) = proxy_for(url) {
-            let proxy =
-                ureq::Proxy::new(&p).map_err(|e| Fail::Net(format!("bad proxy '{p}': {e}")))?;
-            b = b.proxy(proxy);
-        }
-        Ok(Client { agent: b.build() })
+        Ok(Client {
+            agent: net::agent(url, timeout).map_err(Fail::Net)?,
+        })
     }
 
     fn post(&self, url: &str, payload: &Value, headers: &[(&str, String)]) -> Result<Value, Fail> {
@@ -626,15 +577,5 @@ mod tests {
         for bad in ["x", "0", "-1", "nan", "inf"] {
             assert_eq!(parse_timeout(bad), DEFAULT_TIMEOUT);
         }
-    }
-
-    #[test]
-    fn no_proxy_rules() {
-        assert!(bypass_proxy("*", "example.com"));
-        assert!(bypass_proxy("localhost,127.0.0.1", "localhost:11434"));
-        assert!(bypass_proxy(" .example.com ", "api.example.com"));
-        assert!(bypass_proxy("example.com", "EXAMPLE.com:443"));
-        assert!(!bypass_proxy("example.com", "badexample.com"));
-        assert!(!bypass_proxy("", "localhost"));
     }
 }

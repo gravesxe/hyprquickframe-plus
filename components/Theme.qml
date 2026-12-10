@@ -41,6 +41,7 @@ Scope {
     readonly property color toggleTemp: _color("toggleTemp")
     readonly property color toggleLens: _color("toggleLens")
     readonly property color toggleOcr: _color("toggleOcr")
+    readonly property color toggleUpload: _color("toggleUpload")
     readonly property color shareConnected: _color("shareConnected")
     readonly property color sharePending: _color("sharePending")
     readonly property color shareErrorIcon: _color("shareErrorIcon")
@@ -73,6 +74,15 @@ Scope {
     // [search] engines: list of engine ids (see searchEngineList in shell.qml),
     // or one string separated by commas. Normalised in shell.qml.
     // [gui] hide: list of GUI items to remove (see hideableItems in shell.qml)
+    // [upload] section; see config.toml. Empty url = Litterbox.
+    readonly property bool uploadEnabled: String(_get("uploadEnabled", false)) === "true"
+    readonly property string uploadExpiry: String(_get("uploadExpiry", "24h"))
+    readonly property string uploadUrl: source.uploadUrl || ""
+    readonly property string uploadFileField: source.uploadFileField || ""
+    readonly property var uploadFields: Array.isArray(source.uploadFields) ? source.uploadFields.map(String) : []
+    readonly property var uploadHeaders: Array.isArray(source.uploadHeaders) ? source.uploadHeaders.map(String) : []
+    readonly property string uploadResponse: source.uploadResponse || ""
+    readonly property string uploadTimeout: source.uploadTimeout !== undefined ? String(source.uploadTimeout) : ""
     readonly property var guiHide: source.guiHide !== undefined ? source.guiHide : []
     readonly property var searchEngines: source.searchEngines !== undefined ? source.searchEngines : ["google"]
     readonly property bool saveOptimise: String(_get("saveOptimise", true)) === "true"

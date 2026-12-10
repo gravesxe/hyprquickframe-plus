@@ -25,6 +25,8 @@ Item {
     // Highlighted row: 0 = All, 1.. = engines
     property int index: 0
     property string title: "Image search engines"
+    // Upload is on: engines that can search by the uploaded link say so
+    property bool byLink: false
 
     signal hovered(int index)
     signal toggled(int index)
@@ -157,7 +159,7 @@ Item {
                         anchors.right: parent.right
                         anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
-                        text: row.modelData.note
+                        text: root.byLink && row.modelData.byUrl ? "by link, no paste" : row.modelData.note
                         color: root.textColor
                         opacity: 0.6
                         font.pixelSize: 12
