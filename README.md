@@ -78,7 +78,7 @@ Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image
 6. `satty` or `gradia` (optional, for Edit)
 7. `kdeconnect` (optional, for Share)
 8. `xdg-utils` (optional, for Lens)
-9. `python3` and a vision model (optional, for OCR). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
+9. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
 
 ## Installation
 
@@ -101,6 +101,12 @@ git clone https://github.com/gravesxe/hyprquickframe-plus ~/.local/share/hyprqui
 mkdir -p ~/.local/bin
 ln -s ~/.local/share/hyprquickframe-plus/bin/hyprquickframe-plus ~/.local/bin/hyprquickframe-plus
 hyprquickframe-plus
+```
+
+For OCR and the Noctalia theme sync, build the Rust helpers once (needs `cargo`). The overlay finds `target/release/hqf-ocr` on its own:
+
+```bash
+cd ~/.local/share/hyprquickframe-plus && cargo build --release
 ```
 
 Make sure `~/.local/bin` is on your `PATH`. The launcher also finds the repo when it sits in `~/.config/quickshell/HyprQuickFrame`.
@@ -349,7 +355,7 @@ A general vision model such as `qwen2.5vl` or `gemma3` works too. With `prompt =
 Output is cleaned on every model. Maths becomes `$...$` / `$$...$$`, an outer code fence is stripped, and runaway repeated lines are cut. To test a model without opening the overlay:
 
 ```bash
-HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
+HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr from the Nix package
 ```
 
 ### Environment variables
@@ -364,15 +370,12 @@ HQF_OCR_MODEL=qwen2.5vl:7b python3 scripts/ocr.py some-image.png
 
 The overlay can follow your wallpaper colours through [Noctalia](https://github.com/Ronin-CK/Noctalia).
 
-1. Make the sync script executable:
-    ```bash
-    chmod +x /path/to/HyprQuickFrame/scripts/sync_theme.py
-    ```
+1. Build the sync tool (`cargo build --release` in the repo), or use `hqf-sync-theme` from the Nix package. It rewrites only colour keys already in `$XDG_CONFIG_HOME/hyprquickframe-plus/config.toml`, so put the keys you want synced there first. A config managed by Home Manager is read-only and can't be synced.
 2. Add it to the `wallpaperChange` hook in `~/.config/noctalia/settings.json`:
     ```json
     "hooks": {
         "enabled": true,
-        "wallpaperChange": "python3 /path/to/HyprQuickFrame/scripts/sync_theme.py"
+        "wallpaperChange": "/path/to/HyprQuickFrame/target/release/hqf-sync-theme"
     }
     ```
 3. Optional: to let the toggle buttons follow the theme, delete or comment out the `background` key under `[toggle]` in `config.toml`.

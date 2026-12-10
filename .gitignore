@@ -17,3 +17,6 @@ result-*
 
 # Personal notes
 ideas.md
+
+# Rust build output
+/target

@@ -27,9 +27,26 @@
           # Google Lens: open the browser
           xdg-utils
           util-linux
-          # OCR (scripts/ocr.py, stdlib only)
-          python3
         ];
+
+      # hqf-ocr and hqf-sync-theme (Cargo.toml, scripts/*.rs)
+      tools =
+        pkgs:
+        pkgs.rustPlatform.buildRustPackage {
+          pname = "hyprquickframe-plus-tools";
+          version = "0.1.0";
+          src = pkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = pkgs.lib.fileset.unions [
+              ./Cargo.toml
+              ./Cargo.lock
+              ./scripts/ocr.rs
+              ./scripts/sync_theme.rs
+            ];
+          };
+          cargoLock.lockFile = ./Cargo.lock;
+          meta.license = pkgs.lib.licenses.mit;
+        };
     in
     {
       overlays.default = final: prev: {
@@ -91,6 +108,8 @@
         };
 
       packages = forAllSystems (pkgs: {
+        tools = tools pkgs;
+
         default = pkgs.stdenv.mkDerivation {
           pname = "hyprquickframe";
           version = "0.1.0";
@@ -109,7 +128,12 @@
                 ".gitignore"
                 "README.md"
                 "LICENSE"
-              ]);
+                # Rust sources and build output: built separately (tools)
+                "Cargo.toml"
+                "Cargo.lock"
+                "target"
+              ])
+              && !(pkgs.lib.hasSuffix ".rs" baseName);
           };
 
           nativeBuildInputs = with pkgs; [
@@ -133,8 +157,11 @@
             # non-Nix users run. Point it at the store copy and the runtime tools.
             install -Dm755 bin/hyprquickframe-plus $out/bin/hyprquickframe-plus
             wrapProgram $out/bin/hyprquickframe-plus \
-              --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs)} \
+              --prefix PATH : ${pkgs.lib.makeBinPath (runtimeDeps pkgs ++ [ (tools pkgs) ])} \
               --set HQF_DIR $out/share/hyprquickframe
+
+            # hqf-sync-theme for the Noctalia hook, hqf-ocr for testing models
+            ln -s ${tools pkgs}/bin/hqf-ocr ${tools pkgs}/bin/hqf-sync-theme $out/bin/
 
             runHook postInstall
           '';
@@ -153,7 +180,14 @@
 
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
-          buildInputs = runtimeDeps pkgs;
+          buildInputs =
+            runtimeDeps pkgs
+            ++ (with pkgs; [
+              cargo
+              rustc
+              clippy
+              rustfmt
+            ]);
         };
       });
     };

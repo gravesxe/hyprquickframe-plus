@@ -447,15 +447,20 @@ Scope {
         + "while kill -0 \"$hqf_lens_pid\" 2>/dev/null && [ $hqf_n -lt 120 ]; do sleep 0.5; hqf_n=$((hqf_n + 1)); done; "
         + "kill \"$hqf_lens_pid\" 2>/dev/null; hqf_lens_pid=; }; "
 
-    // hqf_ocr FILE: OCR with a vision model (scripts/ocr.py, config from theme [ocr]),
+    // hqf_ocr FILE: OCR with a vision model (hqf-ocr from scripts/ocr.rs, config from theme [ocr]),
     // put the text on the clipboard (replaces the image), notify with a preview.
-    readonly property string ocrScript: decodeURIComponent(Qt.resolvedUrl("scripts/ocr.py").toString().replace(/^file:\/\//, ""))
+    // A build in the repo (cargo build --release) wins over hqf-ocr on PATH,
+    // so running from a checkout uses the code next to this file.
+    readonly property string ocrLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-ocr").toString().replace(/^file:\/\//, ""))
     readonly property string ocrFn: "hqf_ocr() { "
         + "notify-send -a HyprQuickFrame -t 4000 'Extracting text…' " + shellEscape("OCR with " + (theme.ocrModel || "deepseek-ocr:3b")) + "; "
-        + "hqf_o=$(HQF_OCR_PROVIDER=" + shellEscape(theme.ocrProvider) + " HQF_OCR_ENDPOINT=" + shellEscape(theme.ocrEndpoint)
+        + "hqf_ocr_bin=" + shellEscape(root.ocrLocalBin) + "; "
+        + "[ -x \"$hqf_ocr_bin\" ] || hqf_ocr_bin=$(command -v hqf-ocr) || hqf_ocr_bin=; "
+        + "if [ -z \"$hqf_ocr_bin\" ]; then hqf_o='hqf-ocr not found. Run: cargo build --release (in the HyprQuickFrame folder)'; hqf_rc=127; "
+        + "else hqf_o=$(HQF_OCR_PROVIDER=" + shellEscape(theme.ocrProvider) + " HQF_OCR_ENDPOINT=" + shellEscape(theme.ocrEndpoint)
         + " HQF_OCR_MODEL=" + shellEscape(theme.ocrModel) + " HQF_OCR_PROMPT=" + shellEscape(theme.ocrPrompt)
         + " HQF_OCR_API_KEY_ENV=" + shellEscape(theme.ocrApiKeyEnv) + " HQF_OCR_TIMEOUT=" + shellEscape(theme.ocrTimeout)
-        + " python3 " + shellEscape(root.ocrScript) + " \"$1\" 2>&1); hqf_rc=$?; "
+        + " \"$hqf_ocr_bin\" \"$1\" 2>&1); hqf_rc=$?; fi; "
         + "if [ $hqf_rc -ne 0 ]; then notify-send -u critical -a HyprQuickFrame 'OCR failed' \"$hqf_o\"; "
         + "elif [ -z \"$hqf_o\" ]; then notify-send -a HyprQuickFrame 'No text found' 'Nothing was copied'; "
         + "else hqf_lens_wait; printf '%s' \"$hqf_o\" | wl-copy --type text/plain && hqf_ocr_ok=1; "

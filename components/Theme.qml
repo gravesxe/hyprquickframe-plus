@@ -52,7 +52,7 @@ Scope {
     readonly property real bottomMargin: _get("bottomMargin", 60)
     readonly property bool animations: _get("animations", true)
     readonly property string annotationTool: _get("annotationTool", "satty")
-    // [ocr] section; see config.toml. Empty = ocr.py default.
+    // [ocr] section; see config.toml. Empty = hqf-ocr default.
     readonly property string ocrProvider: source.ocrProvider || ""
     readonly property string ocrEndpoint: source.ocrEndpoint || ""
     readonly property string ocrModel: source.ocrModel || ""
