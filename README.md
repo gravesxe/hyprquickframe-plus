@@ -36,6 +36,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `o`: toggle OCR
 - `f`: choose the file type for this screenshot
 - `c`: copy the image, its file path, or nothing, for this screenshot
+- `m`: strip or keep the image's metadata, for this screenshot
 - `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
@@ -49,7 +50,7 @@ Every capture goes through the same steps:
 1. **Capture** into a private temp directory (`mktemp -d` under `$XDG_RUNTIME_DIR`, or `/tmp` if that is unset). It is deleted on exit.
 2. **Edit** (optional) in satty. Copy or press Enter to keep the result, or `Ctrl+S` to save. Closing satty without either drops that image.
 3. **Clipboard:** the image is copied, in the chosen file type. In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)).
-4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on.
+4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on. Before that the file is shrunk losslessly and its metadata stripped (see [Metadata and lossless shrinking](#metadata-and-lossless-shrinking)).
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
 6. **Lens** opens your browser with the image on the clipboard. Press `Ctrl+V` on the Lens page.
 7. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you paste, or after 60 seconds.
@@ -79,20 +80,21 @@ Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image
 6. `satty` or `gradia` (optional, for Edit)
 7. `kdeconnect` (optional, for Share)
 8. `xdg-utils` (optional, for Lens)
-9. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
+9. `oxipng` and `jpegtran` (from libjpeg-turbo) (optional, for smaller PNG and JPEG files)
+10. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
 
 ## Installation
 
 ### Arch Linux
 
 ```bash
-sudo pacman -S grim imagemagick wl-clipboard libnotify satty
+sudo pacman -S grim imagemagick wl-clipboard libnotify satty oxipng libjpeg-turbo
 ```
 
 ### Fedora
 
 ```bash
-sudo dnf install grim ImageMagick wl-clipboard libnotify satty
+sudo dnf install grim ImageMagick wl-clipboard libnotify satty oxipng libjpeg-turbo-utils
 ```
 
 ### Manual
@@ -217,6 +219,7 @@ Actions (combine freely):
 Save:
   -f, --format FMT     file type for this run: jpeg, png, webp, avif, ... or ask
   -c, --clipboard WHAT copy the image (default), the file's path, or none
+  --metadata WHAT      strip (default) or keep the image's metadata
 
 Other:
   --no-dmabuf          fix a blank overlay on Nvidia Vulkan
@@ -350,6 +353,27 @@ In path mode the clipboard gets the saved file's path. With several monitors (`S
 - With OCR, the text replaces the path, as it does the image.
 - With Share, the phone gets the file but not the clipboard, since a local path is no use there.
 
+### Metadata and lossless shrinking
+
+```toml
+[save]
+# Remove hidden data (EXIF, XMP, comments, dates) from saved, copied, shared and Lens images
+stripMetadata = true
+# Make files smaller without changing a single pixel
+optimise = true
+```
+
+**Metadata.** A plain grim capture has none, but ImageMagick writes the capture date and time into PNGs, and an editor may add its own tags. With `stripMetadata` on, everything that leaves the app has them removed: the saved file, the clipboard, KDE Connect and the image Lens uploads to Google. The **Metadata** button next to Clipboard (or `m`) switches between Strip and Keep for this screenshot only. `--metadata keep` (or `HQF_METADATA=keep`) sets the starting value for one run.
+
+**Lossless shrinking.** With `optimise` on, each file is re-encoded in a few lossless ways, and the smallest one is kept, but only if it is smaller than the normal file *and* ImageMagick confirms every pixel is identical. If neither holds, the normal file is kept as it is, so a file never gets bigger or changes how it looks. What it tries:
+
+- PNG: `oxipng` if installed (usually 5 to 20% smaller), otherwise ImageMagick at maximum compression
+- TIFF: Zip and LZW compression (the default is none; often 70% smaller)
+- JPEG: `jpegtran -optimize -progressive` if installed (a few % smaller; it rewrites the coding, not the image)
+- WebP, AVIF, HEIC and JXL are lossy by default, so there is nothing lossless to gain; QOI, BMP and others have no options. These are left alone.
+
+This keeps the smallest of the encodings tried. It can't prove no smaller file exists; finding the smallest possible PNG is not practical. Shrinking runs after the clipboard copy, so the clipboard doesn't wait. A large PNG takes a few seconds, while the overlay is already gone. With Temp and only the image copied, nothing is kept, so it is skipped. The notification shows how much was saved.
+
 ### OCR
 
 ```toml
@@ -384,6 +408,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr 
 - `HQF_ACTION`: pre-set actions (see above)
 - `HQF_FORMAT`: file type for this run, same as `--format`
 - `HQF_CLIPBOARD`: `image`, `path` or `none`, same as `--clipboard`
+- `HQF_METADATA`: `strip` or `keep`, same as `--metadata`
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 

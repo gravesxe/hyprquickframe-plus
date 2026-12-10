@@ -65,6 +65,8 @@ Scope {
     readonly property int saveQuality: _get("saveQuality", 0)
     // clipboard: "image" (the picture), "path" (where the file is) or "none".
     readonly property string saveClipboard: String(_get("saveClipboard", "image"))
+    readonly property bool saveStripMetadata: String(_get("saveStripMetadata", true)) === "true"
+    readonly property bool saveOptimise: String(_get("saveOptimise", true)) === "true"
 
     function parseTOML(text) {
         let result = {

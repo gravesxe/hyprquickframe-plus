@@ -27,6 +27,9 @@
           # Google Lens: open the browser
           xdg-utils
           util-linux
+          # Lossless shrinking (optional; ImageMagick alone works too)
+          oxipng
+          libjpeg_turbo
         ];
 
       # hqf-ocr and hqf-sync-theme (Cargo.toml, scripts/*.rs)

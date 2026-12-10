@@ -56,6 +56,16 @@ Scope {
         const m = chosenClipboard || configuredClipboard;
         return m === "none" && tempActive ? "image" : m;
     }
+    // Strip metadata (EXIF, XMP, comments, dates) from what is saved, copied,
+    // shared and sent to Lens. Default: HQF_METADATA (--metadata) > [save]
+    // stripMetadata (true). The Metadata button (or M) flips it for this
+    // screenshot only.
+    readonly property bool configuredStrip: {
+        const e = String(Quickshell.env("HQF_METADATA") || "").trim().toLowerCase();
+        return e === "strip" ? true : e === "keep" ? false : theme.saveStripMetadata;
+    }
+    property string chosenStrip: ""
+    readonly property bool stripMetadata: chosenStrip ? chosenStrip === "strip" : configuredStrip
     readonly property bool copyPath: clipboardMode === "path"
     readonly property bool copyNone: clipboardMode === "none"
     onTempActiveChanged: {
@@ -98,6 +108,10 @@ Scope {
         if (s !== "")
             console.warn("HyprQuickFrame: unknown clipboard setting", c, "- using image");
         return "image";
+    }
+
+    function toggleStrip() {
+        chosenStrip = stripMetadata ? "keep" : "strip";
     }
 
     // Image -> Path -> None -> Image. None is skipped while Temp is on.
@@ -322,7 +336,7 @@ Scope {
             }
         }
         const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.clipboardMode !== "image") ? 1 : ""}`,
-            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}`];
+            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}; hqf_strip=${root.stripMetadata ? 1 : ""}; hqf_opt=${theme.saveOptimise ? 1 : ""}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
         s.push(`[ "$hqf_ncap" -gt 0 ] || exit 1`);
@@ -333,6 +347,12 @@ Scope {
         // gradia alone keeps its old behaviour: a single capture is not copied
         if (root.clipboardMode === "image" && (!gradia || multi))
             s.push(`hqf_copy ${focus}`);
+        // Lossless shrink, before anything keeps a file (save, path, share);
+        // with Temp and only the image copied nothing is kept, so skip it
+        if (theme.saveOptimise && (!root.tempActive || root.copyPath || root.shareActive)) {
+            for (let i = 0; i < images.length; i++)
+                s.push(`hqf_shrink_img ${i}`);
+        }
         if (!root.tempActive) {
             for (let i = 0; i < images.length; i++)
                 s.push(`hqf_save ${i} ${shellEscape(images[i].dest)}`);
@@ -396,7 +416,8 @@ Scope {
 
         // Anything that may take a while: don't leave the frozen overlay up
         // meanwhile. grim has run by then (it starts at 100ms, this is 300ms).
-        if (root.editActive || root.shareActive || root.lensActive || root.ocrActive)
+        // Shrinking can take a second on a big screen too.
+        if (root.editActive || root.shareActive || root.lensActive || root.ocrActive || theme.saveOptimise)
             hideOverlaysTimer.start();
     }
 
@@ -586,25 +607,103 @@ hqf_lens_restore() {
 }
 # hqf_convert SRC DST: write SRC in format $hqf_fmt with ImageMagick 7
 # (magick) or 6 (convert). The "FMT:" prefix picks the coder, whatever the
-# file is called. Fails if no ImageMagick is installed.
+# file is called. With $hqf_strip, -strip drops all metadata (EXIF, XMP,
+# comments, profiles, and the dates ImageMagick itself writes into PNGs).
+# Fails if no ImageMagick is installed.
 hqf_im=
+hqf_find_im() { [ -n "$hqf_im" ] || hqf_im=$(command -v magick || command -v convert); }
 hqf_convert() {
-    [ -n "$hqf_im" ] || hqf_im=$(command -v magick || command -v convert) || return 1
-    if [ "$hqf_quality" -gt 0 ]; then timeout 60 "$hqf_im" "$1" -quality "$hqf_quality" "$hqf_fmt:$2"
-    else timeout 60 "$hqf_im" "$1" "$hqf_fmt:$2"; fi
+    hqf_find_im || return 1
+    hqf_sx=; [ -z "$hqf_strip" ] || hqf_sx=-strip
+    # PNG with shrink on: fast zlib level 1 like grim (quality 15) unless
+    # set; hqf_shrink squeezes it afterwards, off the clipboard's path.
+    # Without shrink, ImageMagick's default level keeps the file small.
+    hqf_q=$hqf_quality
+    if [ "$hqf_q" -eq 0 ] && [ "$hqf_fmt" = PNG ] && [ -n "$hqf_opt" ]; then hqf_q=15; fi
+    if [ "$hqf_q" -gt 0 ]; then timeout 60 "$hqf_im" "$1" $hqf_sx -quality "$hqf_q" "$hqf_fmt:$2"
+    else timeout 60 "$hqf_im" "$1" $hqf_sx "$hqf_fmt:$2"; fi
 }
-# hqf_conv I: convert image I (after editing) to $hqf_fmt, once; later calls
-# reuse the result. Fails for PNG (nothing to do) and when the format can't
-# be written; then callers use the PNG and hqf_fmt_err tells the user.
+# hqf_same A B: true if A and B decode to exactly the same pixels.
+hqf_same() {
+    case "$hqf_im" in
+        */magick) hqf_ae=$(timeout 60 "$hqf_im" compare -metric AE "$1" "$2" null: 2>&1) ;;
+        *) hqf_ae=$(timeout 60 compare -metric AE "$1" "$2" null: 2>&1) ;;
+    esac || return 1
+    case "$hqf_ae" in 0|"0 "*) return 0 ;; *) return 1 ;; esac
+}
+# hqf_shrink FILE: with $hqf_opt, make FILE (type $hqf_fmt) smaller without
+# changing a single pixel. Tries a few lossless encodings at once and keeps
+# the smallest, only if it is smaller than FILE and hqf_same says every pixel
+# matches. Otherwise FILE stays exactly as it was, so it is never bigger.
+#   PNG:  oxipng if installed (it tries every filter and wins), else
+#         ImageMagick at zlib level 9
+#   TIFF: Zip and LZW with a predictor (the default is no compression)
+#   JPEG: jpegtran -optimize -progressive if installed (rewrites the coding
+#         only; the image data is untouched)
+# Other types (lossy WebP/AVIF/HEIC/JXL, QOI, BMP, ...) have no lossless
+# re-encode, so they are left alone.
+hqf_sz0=0; hqf_sz1=0
+hqf_shrink() {
+    [ -n "$hqf_opt" ] && hqf_find_im || return 0
+    hqf_b=$1; hqf_pids=
+    hqf_sx=; [ -z "$hqf_strip" ] || hqf_sx=-strip
+    case "$hqf_fmt" in
+        PNG)
+            if command -v oxipng >/dev/null 2>&1; then
+                timeout 60 oxipng -q -o 2 --out "$hqf_b.c1" "$hqf_b" >/dev/null 2>&1 & hqf_pids="$hqf_pids $!"
+            else
+                timeout 60 "$hqf_im" "$hqf_b" $hqf_sx -quality 95 "PNG:$hqf_b.c1" >/dev/null 2>&1 & hqf_pids="$hqf_pids $!"
+            fi ;;
+        TIFF)
+            timeout 60 "$hqf_im" "$hqf_b" $hqf_sx -compress Zip -define tiff:predictor=2 "TIFF:$hqf_b.c1" >/dev/null 2>&1 & hqf_pids="$hqf_pids $!"
+            timeout 60 "$hqf_im" "$hqf_b" $hqf_sx -compress LZW -define tiff:predictor=2 "TIFF:$hqf_b.c2" >/dev/null 2>&1 & hqf_pids="$hqf_pids $!" ;;
+        JPEG)
+            if command -v jpegtran >/dev/null 2>&1; then
+                hqf_cp=all; [ -z "$hqf_strip" ] || hqf_cp=none
+                timeout 60 jpegtran -optimize -progressive -copy "$hqf_cp" -outfile "$hqf_b.c1" "$hqf_b" >/dev/null 2>&1 & hqf_pids="$hqf_pids $!"
+            fi ;;
+    esac
+    [ -n "$hqf_pids" ] || return 0
+    # Only these jobs: a plain "wait" would also wait for Lens's wl-copy
+    wait $hqf_pids
+    hqf_bs=$(wc -c < "$hqf_b"); hqf_sz0=$((hqf_sz0 + hqf_bs)); hqf_best=
+    for hqf_x in "$hqf_b.c1" "$hqf_b.c2"; do
+        [ -s "$hqf_x" ] || continue
+        hqf_xs=$(wc -c < "$hqf_x")
+        if [ "$hqf_xs" -lt "$hqf_bs" ] && hqf_same "$hqf_b" "$hqf_x"; then hqf_best=$hqf_x; hqf_bs=$hqf_xs; fi
+    done
+    [ -z "$hqf_best" ] || mv -f "$hqf_best" "$hqf_b"
+    rm -f "$hqf_b.c1" "$hqf_b.c2"
+    hqf_sz1=$((hqf_sz1 + hqf_bs))
+}
+# hqf_conv I: make image I (after editing) in $hqf_fmt, once (stripped if
+# asked); later calls reuse the result. For PNG with neither strip
+# nor shrink on there is nothing to do, so it fails and callers use the
+# capture as it is. It also fails when the format can't be written; then
+# callers use the PNG and hqf_fmt_err tells the user.
 hqf_conv_path() { printf '%s' "$hqf_dir/conv-$1.$hqf_ext"; }
 hqf_conv() {
-    [ "$hqf_fmt" != PNG ] || return 1
+    if [ "$hqf_fmt" = PNG ] && [ -z "$hqf_strip$hqf_opt" ]; then return 1; fi
     [ ! -e "$hqf_dir/$1.convfail" ] || return 1
     [ ! -s "$(hqf_conv_path "$1")" ] || return 0
-    if hqf_convert "$hqf_dir/$1.png" "$hqf_dir/$1.tmp" >/dev/null 2>&1 && [ -s "$hqf_dir/$1.tmp" ]; then
+    # PNG without strip: a copy of the capture itself, for hqf_shrink_img,
+    # so the result can only get smaller than what grim wrote
+    if [ "$hqf_fmt" = PNG ] && [ -z "$hqf_strip" ]; then cp -f "$hqf_dir/$1.png" "$hqf_dir/$1.tmp"
+    else hqf_convert "$hqf_dir/$1.png" "$hqf_dir/$1.tmp" >/dev/null 2>&1; fi && [ -s "$hqf_dir/$1.tmp" ] && {
         mv -f "$hqf_dir/$1.tmp" "$(hqf_conv_path "$1")"; return 0
-    fi
-    rm -f "$hqf_dir/$1.tmp"; : > "$hqf_dir/$1.convfail"; hqf_fmt_err=1; return 1
+    }
+    rm -f "$hqf_dir/$1.tmp"; : > "$hqf_dir/$1.convfail"
+    [ "$hqf_fmt" = PNG ] || hqf_fmt_err=1
+    return 1
+}
+# hqf_shrink_img I: shrink image I's converted file in place, once. A
+# separate step after the clipboard copy (wl-copy has read the file by then),
+# so the clipboard doesn't wait for it.
+hqf_shrink_img() {
+    hqf_has "$1" || return 0
+    [ ! -e "$hqf_dir/$1.shrunk" ] || return 0
+    : > "$hqf_dir/$1.shrunk"
+    if hqf_conv "$1"; then hqf_shrink "$(hqf_conv_path "$1")"; fi
 }
 # hqf_save I DEST: save image I as DEST in $hqf_fmt. If the format can't be
 # written, saves "<DEST minus extension>.png" instead.
@@ -637,9 +736,18 @@ hqf_share_clipboard() {
     [ "$hqf_nshared" -gt 0 ] || return 0
     sleep 0.2; timeout 5 kdeconnect-cli -d "$hqf_dev" --send-clipboard >/dev/null 2>&1
 }
+# Lens uploads to Google: with $hqf_strip, send a copy without metadata
+# (the PNG result if the type is PNG, else a quick stripped PNG)
 hqf_lens_image() {
     hqf_has "$1" || return 0
-    if hqf_lens "$hqf_dir/$1.png"; then hqf_lensed=1; else hqf_lens_err=1; fi
+    hqf_l="$hqf_dir/$1.png"
+    if [ -n "$hqf_strip" ]; then
+        if [ "$hqf_fmt" = PNG ] && hqf_conv "$1"; then hqf_l=$(hqf_conv_path "$1")
+        elif hqf_find_im && timeout 30 "$hqf_im" "$hqf_l" -strip -quality 10 "PNG:$hqf_dir/$1.lens.png" >/dev/null 2>&1; then
+            hqf_l="$hqf_dir/$1.lens.png"
+        fi
+    fi
+    if hqf_lens "$hqf_l"; then hqf_lensed=1; else hqf_lens_err=1; fi
 }
 hqf_note() { if [ -n "$hqf_body" ]; then hqf_body="$hqf_body
 $1"; else hqf_body=$1; fi; }
@@ -652,6 +760,9 @@ hqf_notify() {
         else hqf_note "File type: $hqf_ext"; fi
     fi
     if [ -n "$hqf_save_err" ]; then hqf_note "Could not save to $hqf_pics"; fi
+    if [ "$hqf_sz1" -lt "$hqf_sz0" ]; then
+        hqf_note "Shrunk losslessly: $(( (hqf_sz0 - hqf_sz1) * 100 / hqf_sz0 ))% smaller ($((hqf_sz0 / 1024)) KB → $((hqf_sz1 / 1024)) KB)"
+    fi
     # OCR already showed its own "Text copied" preview, and the image is no
     # longer on the clipboard, so say nothing about the clipboard here
     if [ -n "$hqf_ocr_ok" ]; then :
@@ -998,6 +1109,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onActivated: root.cycleClipboard()
             }
 
+            Shortcut {
+                sequence: "m"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.toggleStrip()
+            }
+
             RegionSelector {
                 id: regionSelector
 
@@ -1246,6 +1363,15 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     tipKey: "C"
                     tipDescription: "Copy the image, the file's path as text, or nothing (save only; not with Temp). With Temp and Path the file is kept in /tmp. Click to switch; the default comes from config.toml."
                     onClicked: root.cycleClipboard()
+                }
+
+                FileTypeButton {
+                    theme: overlay.themeRef
+                    title: "Metadata"
+                    label: root.stripMetadata ? "Strip" : "Keep"
+                    tipKey: "M"
+                    tipDescription: "Strip removes hidden data (EXIF, XMP, comments, dates) from the saved, copied, shared and Lens image. Keep leaves it. Click to switch; the default comes from config.toml."
+                    onClicked: root.toggleStrip()
                 }
 
             }
