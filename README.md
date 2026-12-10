@@ -38,6 +38,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `f`: choose the file type for this screenshot
 - `c`: copy the image, its file path, or nothing, for this screenshot
 - `m`: strip or keep the image's metadata, for this screenshot
+- `n`: date or random file name, for this screenshot
 - `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
@@ -225,6 +226,7 @@ Save:
   -f, --format FMT     file type for this run: jpeg, png, webp, avif, ... or ask
   -c, --clipboard WHAT copy the image (default), the file's path, or none
   --metadata WHAT      strip (default) or keep the image's metadata
+  --name WHAT          date (default) or random file name
 
 Other:
   --no-dmabuf          fix a blank overlay on Nvidia Vulkan
@@ -371,6 +373,18 @@ In path mode the clipboard gets the saved file's path. With several monitors (`S
 - With OCR, the text replaces the path, as it does the image.
 - With Share, the phone gets the file but not the clipboard, since a local path is no use there.
 
+### Random file names
+
+```toml
+[save]
+# Random file names instead of screenshot-<date>_<time>
+randomName = false
+```
+
+Screenshots are named `screenshot-<date>_<time>` by default (with the monitor name added for `Shift+a`). With `randomName` on they get 5 to 10 random letters and digits instead, such as `k3v9x0q.jpg`, so the name says nothing about when you took it. This applies to the saved file, the file on the clipboard (what Discord or a browser shows when you paste it) and a copied path, Temp included. With `Shift+a` each monitor gets its own name.
+
+The **Name** button next to Metadata (or `n`) switches between Date and Random for this screenshot only. `--name random` (or `HQF_NAME=random`) sets the starting value for one run. The post-save hook's `%t` placeholder is still the date and time.
+
 ### Metadata and lossless shrinking
 
 ```toml
@@ -471,6 +485,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr 
 - `HQF_CLIPBOARD`: `image`, `path` or `none`, same as `--clipboard`
 - `HQF_METADATA`: `strip` or `keep`, same as `--metadata`
 - `HQF_ENGINES`: image search engines, same as `--engines`
+- `HQF_NAME`: `date` or `random`, same as `--name`
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`, `HQF_OCR_TIDY`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 

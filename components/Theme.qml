@@ -67,6 +67,7 @@ Scope {
     // clipboard: "image" (the picture), "path" (where the file is) or "none".
     readonly property string saveClipboard: String(_get("saveClipboard", "image"))
     readonly property bool saveStripMetadata: String(_get("saveStripMetadata", true)) === "true"
+    readonly property bool saveRandomName: String(_get("saveRandomName", false)) === "true"
     // [search] engines: list of engine ids (see searchEngineList in shell.qml),
     // or one string separated by commas. Normalised in shell.qml.
     readonly property var searchEngines: source.searchEngines !== undefined ? source.searchEngines : ["google"]

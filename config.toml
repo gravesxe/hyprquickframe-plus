@@ -103,6 +103,10 @@ clipboard = "image"
 # PNGs) from what is saved, copied, shared and pasted into image search.
 # The Metadata button (or M) in the overlay changes it for that one screenshot.
 stripMetadata = true
+# Give files a random name (5 to 10 letters and digits) instead of
+# screenshot-<date>_<time>: the saved file, the file on the clipboard and a
+# copied path. The Name button (or N) in the overlay changes it for that one screenshot.
+randomName = false
 # Make files smaller without changing a single pixel: tries a few lossless
 # encodings (PNG: ImageMagick level 9 and oxipng; TIFF: Zip/LZW; JPEG:
 # jpegtran) and keeps the smallest, only if every pixel matches. Never makes

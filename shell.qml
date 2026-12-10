@@ -67,6 +67,16 @@ Scope {
     }
     property string chosenStrip: ""
     readonly property bool stripMetadata: chosenStrip ? chosenStrip === "strip" : configuredStrip
+    // Random file name (saved file, the file on the clipboard, a kept path)
+    // instead of screenshot-<date>. Default: HQF_NAME (--name) > [save]
+    // randomName (false). The Name button (or N) flips it for this
+    // screenshot only.
+    readonly property bool configuredRandomName: {
+        const e = String(Quickshell.env("HQF_NAME") || "").trim().toLowerCase();
+        return e === "random" ? true : e === "date" ? false : theme.saveRandomName;
+    }
+    property string chosenName: ""
+    readonly property bool randomName: chosenName ? chosenName === "random" : configuredRandomName
     readonly property bool copyPath: clipboardMode === "path"
     readonly property bool copyNone: clipboardMode === "none"
     onTempActiveChanged: {
@@ -218,6 +228,22 @@ Scope {
         enginePicking = false;
     }
 
+    function toggleName() {
+        chosenName = randomName ? "date" : "random";
+    }
+
+    // 5 to 10 random letters and digits. Not secret, just not the date, so
+    // Math.random is enough. A clash would only overwrite in
+    // ~/Pictures/Screenshots: 36^5 = 60 million names at the shortest.
+    function makeRandomName() {
+        const c = "abcdefghijklmnopqrstuvwxyz0123456789";
+        const n = 5 + Math.floor(Math.random() * 6);
+        let s = "";
+        for (let i = 0; i < n; i++)
+            s += c[Math.floor(Math.random() * c.length)];
+        return s;
+    }
+
     function toggleStrip() {
         chosenStrip = stripMetadata ? "keep" : "strip";
     }
@@ -346,6 +372,14 @@ Scope {
             return ;
         }
         const ext = formatExt(saveFormat);
+        for (let i = 0; i < images.length; i++) {
+            // Random name: same folder, the name part replaced (once: the
+            // picker calls this again after a pick)
+            if (randomName && !images[i].randomised) {
+                images[i].base = images[i].base.replace(/[^/]*$/, makeRandomName());
+                images[i].randomised = true;
+            }
+        }
         let focusedBase = images[0].base;
         for (let i = 0; i < images.length; i++) {
             images[i].dest = images[i].base + "." + ext;
@@ -681,7 +715,7 @@ hqf_lens_wait() {
     // hqf_linger waits a moment before the EXIT trap deletes the dir.
     readonly property string pipelineFns: `
 hqf_ncap=0; hqf_nsaved=0; hqf_nshared=0; hqf_copied=; hqf_save_err=; hqf_dev=; hqf_paths=; hqf_npaths=0; hqf_path_err=
-hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=; hqf_fmt_err=
+hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=; hqf_fmt_err=; hqf_copied_png=
 hqf_has() { [ -s "$hqf_dir/$1.png" ]; }
 hqf_path() {
     if [ -s "$hqf_dir/$1.out" ]; then cat "$hqf_dir/$1.out"
@@ -734,7 +768,7 @@ hqf_copy() {
         [ -z "$hqf_p" ] || set -- "$@" --uri "$hqf_p"
         if "$hqf_copy_bin" "$@"; then hqf_copied=1; return 0; fi
     fi
-    if wl-copy --type image/png < "$hqf_cl"; then hqf_copied=1; fi
+    if wl-copy --type image/png < "$hqf_cl"; then hqf_copied=1; hqf_copied_png=1; fi
 }
 # hqf_keep I DEST: copy image I (in $hqf_fmt, or PNG if that
 # can't be written) to a per-user folder in /tmp that outlives the scratch
@@ -923,7 +957,8 @@ hqf_notify() {
     if [ "$hqf_nsaved" -gt 1 ]; then hqf_title="$hqf_nsaved Screenshots Saved"; hqf_note "Saved to $hqf_pics"
     elif [ "$hqf_nsaved" -eq 1 ]; then hqf_title="Screenshot Saved"; hqf_note "Saved to $hqf_pics"; fi
     if [ "$hqf_fmt" != PNG ] && { [ "$hqf_nsaved" -gt 0 ] || { [ -n "$hqf_copied" ] && [ -z "$hqf_ocr_ok" ]; }; }; then
-        if [ -n "$hqf_fmt_err" ]; then hqf_note "PNG used: ImageMagick could not write $hqf_fmt"
+        if [ "$hqf_nsaved" -eq 0 ] && [ -n "$hqf_copied_png" ]; then hqf_note "Copied as PNG: hqf-copy not found (cargo build --release)"
+        elif [ -n "$hqf_fmt_err" ]; then if hqf_find_im; then hqf_note "PNG used: ImageMagick could not write $hqf_fmt"; else hqf_note "PNG used: ImageMagick is not installed (needed for $hqf_fmt)"; fi
         else hqf_note "File type: $hqf_ext"; fi
     fi
     if [ -n "$hqf_save_err" ]; then hqf_note "Could not save to $hqf_pics"; fi
@@ -1315,6 +1350,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onActivated: root.toggleStrip()
             }
 
+            Shortcut {
+                sequence: "n"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.toggleName()
+            }
+
             RegionSelector {
                 id: regionSelector
 
@@ -1591,8 +1632,17 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     title: "Metadata"
                     label: root.stripMetadata ? "Strip" : "Keep"
                     tipKey: "M"
-                    tipDescription: "Strip removes hidden data (EXIF, XMP, comments, dates) from the saved, copied, shared and Lens image. Keep leaves it. Click to switch; the default comes from config.toml."
+                    tipDescription: "Strip removes hidden data (EXIF, XMP, comments, dates) from the saved, copied, shared and searched image. Keep leaves it. Click to switch; the default comes from config.toml."
                     onClicked: root.toggleStrip()
+                }
+
+                FileTypeButton {
+                    theme: overlay.themeRef
+                    title: "Name"
+                    label: root.randomName ? "Random" : "Date"
+                    tipKey: "N"
+                    tipDescription: "Random gives the file a random name (saved, on the clipboard and as a path) instead of screenshot-<date and time>, so the name gives nothing away. Click to switch; the default comes from config.toml."
+                    onClicked: root.toggleName()
                 }
 
                 FileTypeButton {
