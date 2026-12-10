@@ -128,7 +128,7 @@ Scope {
     property var enginePending: []
     // The picker's grid: the most common still-image formats. Anything else
     // ImageMagick writes still works from config.toml or --format.
-    readonly property var pickerFormats: ["PNG", "JPEG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
+    readonly property var pickerFormats: ["JPEG", "PNG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
     readonly property int pickerColumns: 5
     // Formats the local ImageMagick can write (filled by formatProbe).
     // Empty = unknown, so the picker allows all.
@@ -298,8 +298,8 @@ Scope {
     // MIME type offered on the clipboard for a coder name.
     function formatMime(f) {
         const known = {
-            "PNG": "image/png",
             "JPEG": "image/jpeg",
+            "PNG": "image/png",
             "WEBP": "image/webp",
             "AVIF": "image/avif",
             "JXL": "image/jxl",
