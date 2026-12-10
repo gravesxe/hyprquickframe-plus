@@ -321,7 +321,13 @@ The shipped `config.toml` holds every default. Your file only needs the keys you
 animations = true
 # Edit tool for the Edit action: "satty" or "gradia"
 annotationTool = "satty"
+# Freeze the screens while you pick (true), or keep them live (false)
+freeze = true
 ```
+
+### Freeze
+
+By default the overlay shows a still of each monitor, so a video, a game or a menu stays exactly as it was when you pressed the key while you choose the area. With `freeze = false` the screens stay live under the dim and the capture is whatever is on screen when you click. Use it if you want to pick an area while something keeps moving, then catch it at the right moment. This is a config setting only: there is no button or flag for it. It applies straight away, like the rest of `config.toml`.
 
 ### File type
 

@@ -12,6 +12,11 @@ outlineThickness = 2
 bottomMargin = 60
 # Global animation toggle (true/false)
 animations = true
+# Freeze the screens while you pick what to capture (true/false). true: the
+# overlay shows a still of each monitor, so moving things (video, games,
+# menus, tooltips) stay put. false: the screens stay live under the dim, and
+# the capture is whatever is on screen when you click.
+freeze = true
 # Tool to use for the "edit" screenshot action (e.g., "satty" or "gradia")
 # Edit + Temp together always uses satty (see README)
 annotationTool = "satty"

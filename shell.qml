@@ -1150,6 +1150,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             targetScreen: modelData
+            freeze: root.theme.freeze
+            // Hyprland's monitor data (positions) loads a moment after start
+            extraReady: hyprMonitor !== null && hyprMonitor.lastIpcObject !== null && hyprMonitor.lastIpcObject.x !== undefined
             visible: root.overlaysVisible
             onIsReadyChanged: root.runInstantCapture()
             Component.onCompleted: {

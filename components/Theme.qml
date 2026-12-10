@@ -51,6 +51,8 @@ Scope {
     readonly property int outlineThickness: _get("outlineThickness", 2)
     readonly property real bottomMargin: _get("bottomMargin", 60)
     readonly property bool animations: _get("animations", true)
+    // Still of each screen under the overlay (see FreezeScreen)
+    readonly property bool freeze: String(_get("freeze", true)) !== "false"
     readonly property string annotationTool: _get("annotationTool", "satty")
     // [ocr] section; see config.toml. Empty = hqf-ocr default.
     readonly property string ocrProvider: source.ocrProvider || ""
