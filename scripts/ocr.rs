@@ -16,6 +16,8 @@
 //!   HQF_OCR_PROMPT    "auto" (default) picks the right prompt for the model
 //!   HQF_OCR_API_KEY_ENV  name of the env var holding an API key (openai only)
 //!   HQF_OCR_TIMEOUT   seconds, default 120 (per network operation)
+//!   HQF_OCR_TIDY      "true" (default): tidy spaces and drop heading marks;
+//!                     "false" keeps the model's text as it is
 //!
 //! http_proxy / https_proxy / no_proxy are honoured.
 //! Prints the text on stdout. Exit 1 + message on stderr on failure.
@@ -40,7 +42,7 @@ Rules:
 - Text in a monospaced font (source code, terminal output, shell sessions, config files, logs) goes in a fenced code block. Add a language tag when it is clear (python, bash, json, ...; use console for a terminal session that shows prompts). Copy whitespace, indentation and symbols exactly.
 - Mathematics (formulas, equations, Greek letters, math-font symbols, sub/superscripts) is written as LaTeX: inline $...$ and display $$...$$, using proper commands such as \frac, \sum, \int, \sqrt, \mathbb{R}, \mathbf, \mathcal.
 - Tables become Markdown tables.
-- Use Markdown headings, bold and italics only where the text is clearly styled that way.
+- Do not use Markdown headings (no # lines): write a heading as a plain line. Use bold and italics only where the text is clearly styled that way.
 - Do not translate, fix spelling, summarise or add anything. Write [illegible] for unreadable parts.
 - If there is no text in the image, output nothing."#;
 
@@ -304,15 +306,131 @@ static DISPLAY_MATH_RE: LazyLock<Regex> =
 static INLINE_MATH_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)\\\((.+?)\\\)").unwrap());
 static BLANK_RUN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\n{3,}").unwrap());
+// ATX heading: "## Note", "# Title #". Group 1 is the text.
+static HEADING_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$").unwrap());
+static SPACE_RUN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r" {2,}").unwrap());
 
-fn clean(text: &str) -> String {
+/// Spaces that look like a space but aren't one (no-break, thin, en/em...).
+/// U+3000 (ideographic space) is left alone: it is real spacing in CJK text.
+fn is_odd_space(c: char) -> bool {
+    matches!(
+        c,
+        '\u{a0}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}'
+    )
+}
+
+/// One prose line: odd spaces and tabs become spaces, the heading mark goes,
+/// runs of spaces between words become one (not inside `inline code`), and
+/// the line end is trimmed. Leading indent is kept here (see tidy).
+fn tidy_line(line: &str) -> String {
+    let line: String = line
+        .chars()
+        .map(|c| {
+            if c == '\t' {
+                "    ".to_string()
+            } else if is_odd_space(c) {
+                " ".to_string()
+            } else {
+                c.to_string()
+            }
+        })
+        .collect();
+    let body = line.trim_start_matches(' ');
+    let indent = &line[..line.len() - body.len()];
+    let body = body.trim_end();
+    let body = match HEADING_RE.captures(body) {
+        Some(c) => c.get(1).map_or("", |m| m.as_str()).to_string(),
+        None => body.to_string(),
+    };
+    // Even pieces are outside backticks
+    let body: Vec<String> = body
+        .split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            if i % 2 == 0 {
+                SPACE_RUN_RE.replace_all(part, " ").into_owned()
+            } else {
+                part.to_string()
+            }
+        })
+        .collect();
+    format!("{indent}{}", body.join("`"))
+}
+
+/// Remove the indent every line of a paragraph shares (stray OCR indent),
+/// keeping relative indent, so nested lists and unfenced code still line up.
+/// A setext underline ("====" under a line) is a heading mark: dropped.
+fn flush_paragraph(block: &mut Vec<String>, out: &mut Vec<String>) {
+    let lines: Vec<&String> = block
+        .iter()
+        .enumerate()
+        .filter(|(i, l)| !(*i > 0 && l.trim().len() >= 3 && l.trim().chars().all(|c| c == '=')))
+        .map(|(_, l)| l)
+        .collect();
+    let common = lines
+        .iter()
+        .map(|l| l.len() - l.trim_start_matches(' ').len())
+        .min()
+        .unwrap_or(0);
+    out.extend(lines.iter().map(|l| l[common..].to_string()));
+    block.clear();
+}
+
+/// Tidy the text outside code blocks: see tidy_line and flush_paragraph.
+/// Inside ``` / ~~~ fences only line ends are trimmed: code keeps its spacing.
+fn tidy(text: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut block: Vec<String> = Vec::new();
+    let mut fence: Option<char> = None;
+    for line in text.split('\n') {
+        let t = line.trim_start();
+        if let Some(f) = fence {
+            out.push(line.trim_end().to_string());
+            if t.starts_with(&f.to_string().repeat(3)) && t.trim_start_matches(f).trim().is_empty()
+            {
+                fence = None;
+            }
+            continue;
+        }
+        if t.starts_with("```") || t.starts_with("~~~") {
+            flush_paragraph(&mut block, &mut out);
+            fence = t.chars().next();
+            out.push(t.trim_end().to_string());
+            continue;
+        }
+        let tidied = tidy_line(line);
+        if tidied.trim().is_empty() {
+            flush_paragraph(&mut block, &mut out);
+            out.push(String::new());
+        } else {
+            block.push(tidied);
+        }
+    }
+    flush_paragraph(&mut block, &mut out);
+    out.join("\n")
+}
+
+/// Leading spaces and tabs of the first line that has text.
+fn first_indent(s: &str) -> String {
+    let line = s.split('\n').find(|l| !strip(l).is_empty()).unwrap_or("");
+    line.chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect()
+}
+
+fn clean(text: &str, tidy_text: bool) -> String {
     let text = THINK_RE.replace_all(text, "");
     let text = GROUNDING_RE.replace_all(&text, "");
+    // The first line's indent, which strip() removes: tidy needs it to see
+    // that a whole paragraph is indented.
+    let mut indent = first_indent(&text);
     let mut text = strip(&text).to_string();
     // A model sometimes wraps the whole answer in one ```markdown fence.
     if let Some(m) = WRAPPING_FENCE_RE.captures(&text) {
         let inner = &m[1];
         if !inner.contains("```") {
+            indent = first_indent(inner);
             text = strip(inner).to_string();
         }
     }
@@ -335,6 +453,11 @@ fn clean(text: &str) -> String {
         }
     }
     let text = out.join("\n");
+    let text = if tidy_text {
+        tidy(&format!("{indent}{text}"))
+    } else {
+        text
+    };
     let text = BLANK_RUN_RE.replace_all(&text, "\n\n");
     strip(&text).to_string()
 }
@@ -355,6 +478,10 @@ fn run() -> Result<String, String> {
     let model = env_or("HQF_OCR_MODEL", "deepseek-ocr:3b");
     let (prompt, ocr_model) = pick_prompt(&model, &env_or("HQF_OCR_PROMPT", "auto"));
     let timeout = parse_timeout(&env_or("HQF_OCR_TIMEOUT", "120"));
+    let tidy_text = !matches!(
+        env_or("HQF_OCR_TIDY", "true").to_lowercase().as_str(),
+        "false" | "0" | "no" | "off"
+    );
 
     let bytes = fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     let image_b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -374,7 +501,7 @@ fn run() -> Result<String, String> {
         }
     });
     match result {
-        Ok(raw) => Ok(clean(&raw)),
+        Ok(raw) => Ok(clean(&raw, tidy_text)),
         Err(Fail::Http(code, detail)) => Err(format!("{provider} returned HTTP {code}: {detail}")),
         Err(Fail::Net(e)) => Err(format!("could not reach {provider} at {endpoint}: {e}")),
         Err(Fail::Reply(e)) => Err(format!("unexpected reply from {provider}: {e}")),
@@ -405,39 +532,74 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
+    fn clean_raw(t: &str) -> String {
+        clean(t, false)
+    }
+
+    #[test]
+    fn tidy_headings() {
+        assert_eq!(clean("## Note\ntext", true), "Note\ntext");
+        assert_eq!(clean("# Title #\n\n###### Deep", true), "Title\n\nDeep");
+        assert_eq!(clean("Title\n=====\nbody", true), "Title\nbody");
+        assert_eq!(clean("#hashtag and C# stay", true), "#hashtag and C# stay");
+        // Bash comments in code stay
+        assert_eq!(
+            clean("```bash\n# install\nmake  all  \n```", true),
+            "```bash\n# install\nmake  all\n```"
+        );
+    }
+
+    #[test]
+    fn tidy_spaces() {
+        assert_eq!(
+            clean("  Hello   world  \n  again\u{a0}\u{a0}here", true),
+            "Hello world\nagain here"
+        );
+        assert_eq!(clean("keep `a  b` code", true), "keep `a  b` code");
+        // Relative indent survives (lists, unfenced code)
+        assert_eq!(clean("   - a\n     - b\n   - c", true), "- a\n  - b\n- c");
+        assert_eq!(
+            clean("def f():\n    return  1", true),
+            "def f():\n    return 1"
+        );
+        assert_eq!(clean("a\tb", true), "a b");
+        // CJK ideographic space untouched
+        assert_eq!(clean("中\u{3000}文", true), "中\u{3000}文");
+    }
+
     #[test]
     fn strips_think_and_grounding() {
         assert_eq!(
-            clean("<think>\nhmm\n</think>\n<|ref|>a<|/ref|><|det|>[1,2]<|/det|>Hello"),
+            clean_raw("<think>\nhmm\n</think>\n<|ref|>a<|/ref|><|det|>[1,2]<|/det|>Hello"),
             "Hello"
         );
-        assert_eq!(clean("<|grounding|>x<|/grounding|>"), "x");
+        assert_eq!(clean_raw("<|grounding|>x<|/grounding|>"), "x");
     }
 
     #[test]
     fn unwraps_outer_fence_only() {
-        assert_eq!(clean("```markdown\n# Hi\ntext\n```"), "# Hi\ntext");
-        assert_eq!(clean("```\nplain\n```  "), "plain");
+        assert_eq!(clean_raw("```markdown\n# Hi\ntext\n```"), "# Hi\ntext");
+        assert_eq!(clean_raw("```\nplain\n```  "), "plain");
         // Inner fence present: leave it alone.
         let nested = "```md\na\n```py\nx\n```\n```";
-        assert_eq!(clean(nested), nested);
+        assert_eq!(clean_raw(nested), nested);
         // Language fence (real code) stays.
-        assert_eq!(clean("```python\nx = 1\n```"), "```python\nx = 1\n```");
+        assert_eq!(clean_raw("```python\nx = 1\n```"), "```python\nx = 1\n```");
     }
 
     #[test]
     fn normalises_maths() {
         assert_eq!(
-            clean(r"a \( x^2 \) b \[ \frac{1}{2} \]"),
+            clean_raw(r"a \( x^2 \) b \[ \frac{1}{2} \]"),
             "a $x^2$ b $$\\frac{1}{2}$$"
         );
-        assert_eq!(clean("\\[\n y \n\\]"), "$$y$$");
+        assert_eq!(clean_raw("\\[\n y \n\\]"), "$$y$$");
     }
 
     #[test]
     fn cuts_repeats_and_blank_runs() {
-        assert_eq!(clean("a\na\na\na\na\nb"), "a\na\na\nb");
-        assert_eq!(clean("a\n\n\n\n\nb"), "a\n\nb");
+        assert_eq!(clean_raw("a\na\na\na\na\nb"), "a\na\na\nb");
+        assert_eq!(clean_raw("a\n\n\n\n\nb"), "a\n\nb");
     }
 
     #[test]

@@ -3,7 +3,7 @@ name = "hyprquickframe-plus-tools"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Helper programs for hyprquickframe-plus: OCR and Noctalia theme sync"
+description = "Helper programs for hyprquickframe-plus: OCR, clipboard and Noctalia theme sync"
 publish = false
 
 # Sources live next to the QML in scripts/ so the repo layout stays flat.
@@ -12,14 +12,20 @@ name = "hqf-ocr"
 path = "scripts/ocr.rs"
 
 [[bin]]
+name = "hqf-copy"
+path = "scripts/clip.rs"
+
+[[bin]]
 name = "hqf-sync-theme"
 path = "scripts/sync_theme.rs"
 
 [dependencies]
 base64 = "0.22"
+libc = "0.2.191"
 regex = "1"
 serde_json = "1"
 ureq = "2"
+wl-clipboard-rs = "0.9.5"
 
 [profile.release]
 lto = true

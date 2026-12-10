@@ -64,16 +64,30 @@ prompt = "auto"
 apiKeyEnv = ""
 # Seconds before giving up (first run loads the model, so allow time)
 timeout = 120
+# Tidy the text: drop Markdown heading marks ("## Note" -> "Note"), extra
+# spaces inside lines and spaces at the start/end of lines. Code blocks keep
+# their spacing. false = keep the model's text as it is.
+tidy = true
+
+[search]
+# Image search engines opened by the Lens action (key L). Each opens in your
+# browser with the screenshot on the clipboard: press Ctrl+V in each page.
+# Any of: "google" (Google Lens), "yandex", "bing", "tineye", "lenso",
+# "baidu", "sogou" (click the camera icon first), "shutterstock" (click
+# "Search by image" first), or "all".
+# The Search button (or Shift+L) in the overlay changes them for that one screenshot.
+engines = ["google"]
 
 [save]
-# Default file type for saved screenshots and the clipboard (Temp too).
+# Default file type for saved screenshots and the clipboard (Temp too). The
+# clipboard also offers a PNG and the file itself, so it pastes in any app.
 # Any type your ImageMagick can write: "jpeg", "png", "webp", "avif", "jxl",
 # "heic", "qoi", "tiff", "bmp", ... (run `magick -list format`; a "w" in the
 # Mode column means it can write it). "ask" shows the picker before each capture.
 # The File type button (or F) in the overlay changes the type for that one
 # screenshot only; the next one starts from this default again.
 # If a type can't be written (missing codec, image too big for ICO, ...),
-# PNG is used instead and the notification says so. Lens and OCR always use PNG.
+# PNG is used instead and the notification says so. Image search and OCR always use PNG.
 format = "jpeg"
 # Quality for lossy types (jpeg, webp, avif, jxl, heic, ...), 1-100.
 # 0 = ImageMagick's default for that type.
@@ -82,11 +96,11 @@ quality = 0
 # full path, as text) or "none" (nothing; the screenshot is only saved).
 # With Temp and "path", the file is kept in /tmp/hyprquickframe-plus-<uid>/
 # so the path stays valid. "none" can't be used with Temp (nothing would be
-# kept): Temp switches it to "image".
+# kept) or with Lens (it needs the image to paste): they switch it to "image".
 # The Clipboard button (or C) in the overlay changes it for that one screenshot.
 clipboard = "image"
 # Remove hidden data (EXIF, XMP, comments, the dates ImageMagick writes into
-# PNGs) from what is saved, copied, shared and sent to Lens.
+# PNGs) from what is saved, copied, shared and pasted into image search.
 # The Metadata button (or M) in the overlay changes it for that one screenshot.
 stripMetadata = true
 # Make files smaller without changing a single pixel: tries a few lossless

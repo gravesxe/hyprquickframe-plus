@@ -32,7 +32,7 @@
           libjpeg_turbo
         ];
 
-      # hqf-ocr and hqf-sync-theme (Cargo.toml, scripts/*.rs)
+      # hqf-ocr, hqf-copy and hqf-sync-theme (Cargo.toml, scripts/*.rs)
       tools =
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
@@ -44,6 +44,7 @@
               ./Cargo.toml
               ./Cargo.lock
               ./scripts/ocr.rs
+              ./scripts/clip.rs
               ./scripts/sync_theme.rs
             ];
           };

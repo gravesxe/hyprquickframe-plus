@@ -1,6 +1,6 @@
 # hyprquickframe-plus
 
-My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, Google Lens, local OCR, and actions you can combine.
+My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, image search (Google Lens, Yandex, TinEye and more), local OCR, and actions you can combine.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -12,7 +12,7 @@ My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quick
 
 Multi-monitor capture stitches all monitors into one image, or saves one image per monitor (`a` and `shift + a`). Region drags can cross monitor edges.
 
-Google Lens opens the screenshot in your browser. Nothing uploads by itself; you paste it yourself.
+Image search opens one or more engines (Google Lens, Yandex, Bing, TinEye, Lenso.ai, Baidu, Sogou, Shutterstock) in your browser with the screenshot on the clipboard. Nothing uploads by itself; you paste it yourself.
 
 OCR copies the text from a screenshot. Maths comes out as LaTeX and code as code blocks. It runs on a local model (Ollama, `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
 
@@ -32,7 +32,8 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `e`: toggle Edit
 - `t`: toggle Temp
 - `k`: toggle KDE Share
-- `l`: toggle Google Lens
+- `l`: toggle image search (Lens)
+- `shift + l`: pick the image search engines, for this screenshot
 - `o`: toggle OCR
 - `f`: choose the file type for this screenshot
 - `c`: copy the image, its file path, or nothing, for this screenshot
@@ -49,11 +50,11 @@ Every capture goes through the same steps:
 
 1. **Capture** into a private temp directory (`mktemp -d` under `$XDG_RUNTIME_DIR`, or `/tmp` if that is unset). It is deleted on exit.
 2. **Edit** (optional) in satty. Copy or press Enter to keep the result, or `Ctrl+S` to save. Closing satty without either drops that image.
-3. **Clipboard:** the image is copied, in the chosen file type. In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)).
+3. **Clipboard:** the image is copied in the chosen file type, together with a PNG and the file itself, so it pastes in any app (see [Pasting in any app](#pasting-in-any-app)). In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)).
 4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on. Before that the file is shrunk losslessly and its metadata stripped (see [Metadata and lossless shrinking](#metadata-and-lossless-shrinking)).
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
-6. **Lens** opens your browser with the image on the clipboard. Press `Ctrl+V` on the Lens page.
-7. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you paste, or after 60 seconds.
+6. **Lens** (image search) opens every chosen engine in your browser with the image on the clipboard. Press `Ctrl+V` in each page (see [Image search](#image-search)).
+7. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you have pasted once in each engine's page, or after 5 minutes.
 8. One notification lists what happened.
 
 With Share, Lens or OCR on, a plain click in region mode does nothing. A stray click can't send the whole screen.
@@ -64,7 +65,7 @@ gradia is used only for Edit on its own (or with `Shift+a`). It starts detached,
 
 ### Privacy
 
-Lens uploads nothing itself. The image goes to Google only when you paste it on the Lens page. Lens ties results to the browser session that uploaded the image, so a link from another uploader gives "Expired visual search".
+Image search uploads nothing itself. The image goes to a site only when you paste it in that site's page. Pasting is also the only way that works for Lens: it ties results to the browser session that uploaded the image, so a link from another uploader gives "Expired visual search".
 
 OCR sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine.
 
@@ -81,7 +82,8 @@ Temp keeps nothing in `~/Pictures`. Lens and OCR still work with Temp; the image
 7. `kdeconnect` (optional, for Share)
 8. `xdg-utils` (optional, for Lens)
 9. `oxipng` and `jpegtran` (from libjpeg-turbo) (optional, for smaller PNG and JPEG files)
-10. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
+10. The `hqf-copy` helper (recommended, so JPG, WebP and other types paste in every app; without it the clipboard gets a PNG). Build it with `cargo build --release` in the repo (the Nix package ships it).
+11. A vision model and the `hqf-ocr` helper (optional, for OCR). Build the helper with `cargo build --release` in the repo (the Nix package ships it). For the default, install [Ollama](https://ollama.com) 0.13 or newer, then run `ollama pull deepseek-ocr:3b`.
 
 ## Installation
 
@@ -106,7 +108,7 @@ ln -s ~/.local/share/hyprquickframe-plus/bin/hyprquickframe-plus ~/.local/bin/hy
 hyprquickframe-plus
 ```
 
-For OCR and the Noctalia theme sync, build the Rust helpers once (needs `cargo`). The overlay finds `target/release/hqf-ocr` on its own:
+For pasting in any file type, OCR and the Noctalia theme sync, build the Rust helpers once (needs `cargo`). The overlay finds `target/release/hqf-copy` and `hqf-ocr` on its own:
 
 ```bash
 cd ~/.local/share/hyprquickframe-plus && cargo build --release
@@ -150,6 +152,7 @@ The flake also ships a Home Manager module. It installs the package and writes `
         provider = "ollama";
         model = "qwen2.5vl:7b";
       };
+      search.engines = [ "google" "yandex" "tineye" ];
     };
   };
 }
@@ -213,7 +216,9 @@ Actions (combine freely):
   -e, --edit           open in satty (or gradia) first
   -t, --temp           clipboard only, save nothing
   -s, --share          send to your phone over KDE Connect
-  -l, --lens           open Google Lens (paste with Ctrl+V)
+  -l, --lens           image search: open the engines, paste with Ctrl+V
+  --engines LIST       engines for -l: google, yandex, bing, tineye, lenso,
+                       baidu, sogou, shutterstock or all (comma separated)
   -o, --ocr            copy the text instead of the image
 
 Save:
@@ -239,6 +244,7 @@ hyprquickframe-plus -t -o                  # region, copy the text, save nothing
 hyprquickframe-plus -m region -a edit,share
 hyprquickframe-plus -f webp                # region, saved as WebP (this run only)
 hyprquickframe-plus --screen -f ask        # focused monitor, pick the type first
+hyprquickframe-plus -t -l --engines google,yandex,tineye   # region, search it on three engines
 ```
 
 It finds Quickshell as `quickshell`, `qs` or `noctalia-qs`, and finds `shell.qml` next to itself, in `~/.config/quickshell/HyprQuickFrame`, or in `/usr/share/hyprquickframe-plus`. Set `HQF_DIR` if yours lives elsewhere.
@@ -268,7 +274,7 @@ hl.bind(mainMod .. " + Print", hl.dsp.exec_cmd("hyprquickframe-plus --all"))
 hl.bind(mainMod .. " + SHIFT + Print", hl.dsp.exec_cmd("hyprquickframe-plus --all-separate -e"))
 -- Region, then copy the text (OCR), nothing saved
 hl.bind(mainMod .. " + SHIFT + T", hl.dsp.exec_cmd("hyprquickframe-plus -t -o"))
--- Region, then open in Google Lens, nothing saved
+-- Region, then image search, nothing saved
 hl.bind(mainMod .. " + SHIFT + L", hl.dsp.exec_cmd("hyprquickframe-plus -t -l"))
 -- Region, then send to your phone over KDE Connect
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.exec_cmd("hyprquickframe-plus -s"))
@@ -331,9 +337,21 @@ The **File type** button above the bar (or `f`) shows the current type and opens
 
 `--format` (or `HQF_FORMAT`) sets the starting type for one run, for example in a keybind.
 
-The type applies to the saved file and to the clipboard, so Temp copies in it too. Screenshots are captured as PNG and converted with ImageMagick, which can write `jpeg`, `png`, `webp`, `avif`, `jxl`, `heic`, `qoi`, `tiff`, `bmp`, `exr` and many more. Run `magick -list format` to see yours; a `w` in the Mode column means it can write that type. Not every app pastes every type: JPG and PNG paste almost everywhere, WebP and AVIF in browsers.
+The type applies to the saved file and to the clipboard, so Temp copies in it too (see [Pasting in any app](#pasting-in-any-app)). Screenshots are captured as PNG and converted with ImageMagick, which can write `jpeg`, `png`, `webp`, `avif`, `jxl`, `heic`, `qoi`, `tiff`, `bmp`, `exr` and many more. Run `magick -list format` to see yours; a `w` in the Mode column means it can write that type.
 
-Lens and OCR always use PNG. If a type can't be written (a missing codec, or an image too large for ICO), PNG is used and the notification says so.
+Image search and OCR always use PNG. If a type can't be written (a missing codec, or an image too large for ICO), PNG is used and the notification says so.
+
+### Pasting in any app
+
+An app asks the clipboard for the types it knows, and most only know PNG. Chromium and every Electron app (Discord included) paste nothing at all when the clipboard holds only a JPG or WebP, and many GTK and Qt apps are the same. So the clipboard offers the screenshot three ways at once, and each app takes the one it understands:
+
+- the image in the chosen type (`image/jpeg`, `image/webp`, ...), for apps that read it;
+- a PNG of the same image, for apps that only paste PNG (image editors, office apps);
+- the file itself (`text/uri-list`), so apps that take files attach the real file in the chosen type, with its name. Discord, browsers and file managers do this: pasting a JPG screenshot into Discord uploads `Screenshot_....jpg`, not a PNG.
+
+The file is a copy kept in `$TMPDIR/hyprquickframe-plus-<uid>/` (`/tmp/...` by default), private to you, since the temp directory is gone once the capture ends. Copies older than a day are removed. Text boxes don't get a `file://` path: only the image and file types are offered.
+
+This needs the `hqf-copy` helper (see [Requirements](#requirements)), because `wl-copy` offers only one type. Without it the clipboard gets just the PNG. Image search always pastes a PNG; browsers turn any pasted image into PNG anyway.
 
 ### Clipboard: image, path or none
 
@@ -345,11 +363,11 @@ clipboard = "image"
 
 The **Clipboard** button next to File type (or `c`) cycles Image → Path → None for this screenshot only. `--clipboard path` (or `HQF_CLIPBOARD=path`) sets the starting value for one run.
 
-None copies nothing and only saves. It can't be picked while Temp is on, since then nothing would be kept at all. Turning Temp on while None is set switches it to Image, and it stays Image if you turn Temp off again. OCR still puts its text on the clipboard with None, and Lens still borrows the clipboard for one paste.
+None copies nothing and only saves. It can't be picked while Temp or Lens is on: with Temp nothing would be kept at all, and image search needs the image on the clipboard to paste. Turning Temp or Lens on while None is set switches it to Image, and it stays Image if you turn them off again. OCR still puts its text on the clipboard with None.
 
-In path mode the clipboard gets the saved file's path. With several monitors (`Shift+a`) it gets every path, one per line. With Temp nothing goes to `~/Pictures`, so the file is kept in `$TMPDIR/hyprquickframe-plus-<uid>/` (`/tmp/...` by default) and that path is copied. The folder is private to you, and the system clears it like the rest of `/tmp`.
+In path mode the clipboard gets the saved file's path. With several monitors (`Shift+a`) it gets every path, one per line. With Temp nothing goes to `~/Pictures`, so the file is kept in `$TMPDIR/hyprquickframe-plus-<uid>/` (`/tmp/...` by default) and that path is copied. The folder is private to you; files in it are removed after a day, and the system clears it like the rest of `/tmp`.
 
-- With Lens, the image is on the clipboard for one paste in the Lens page, then the path comes back (or after 60 seconds).
+- With Lens, the image is on the clipboard for one paste in each engine's page, then the path comes back (or after 5 minutes).
 - With OCR, the text replaces the path, as it does the image.
 - With Share, the phone gets the file but not the clipboard, since a local path is no use there.
 
@@ -357,13 +375,13 @@ In path mode the clipboard gets the saved file's path. With several monitors (`S
 
 ```toml
 [save]
-# Remove hidden data (EXIF, XMP, comments, dates) from saved, copied, shared and Lens images
+# Remove hidden data (EXIF, XMP, comments, dates) from saved, copied, shared and searched images
 stripMetadata = true
 # Make files smaller without changing a single pixel
 optimise = true
 ```
 
-**Metadata.** A plain grim capture has none, but ImageMagick writes the capture date and time into PNGs, and an editor may add its own tags. With `stripMetadata` on, everything that leaves the app has them removed: the saved file, the clipboard, KDE Connect and the image Lens uploads to Google. The **Metadata** button next to Clipboard (or `m`) switches between Strip and Keep for this screenshot only. `--metadata keep` (or `HQF_METADATA=keep`) sets the starting value for one run.
+**Metadata.** A plain grim capture has none, but ImageMagick writes the capture date and time into PNGs, and an editor may add its own tags. With `stripMetadata` on, everything that leaves the app has them removed: the saved file, the clipboard, KDE Connect and the image you paste into image search. The **Metadata** button next to Clipboard (or `m`) switches between Strip and Keep for this screenshot only. `--metadata keep` (or `HQF_METADATA=keep`) sets the starting value for one run.
 
 **Lossless shrinking.** With `optimise` on, each file is re-encoded in a few lossless ways, and the smallest one is kept, but only if it is smaller than the normal file *and* ImageMagick confirms every pixel is identical. If neither holds, the normal file is kept as it is, so a file never gets bigger or changes how it looks. What it tries:
 
@@ -373,6 +391,38 @@ optimise = true
 - WebP, AVIF, HEIC and JXL are lossy by default, so there is nothing lossless to gain; QOI, BMP and others have no options. These are left alone.
 
 This keeps the smallest of the encodings tried. It can't prove no smaller file exists; finding the smallest possible PNG is not practical. Shrinking runs after the clipboard copy, so the clipboard doesn't wait. A large PNG takes a few seconds, while the overlay is already gone. With Temp and only the image copied, nothing is kept, so it is skipped. The notification shows how much was saved.
+
+### Image search
+
+The Lens action (`l`) opens image search engines in your browser and puts the screenshot on the clipboard. Press `Ctrl+V` in each page to search it. The engines to open are set in `config.toml`, as a list:
+
+```toml
+[search]
+# Any of: "google", "yandex", "bing", "tineye", "lenso", "baidu", "sogou", "shutterstock", or "all"
+engines = ["google"]
+```
+
+| Engine | id | In the page |
+| --- | --- | --- |
+| Google Lens | `google` | `Ctrl+V` |
+| Yandex Images | `yandex` | `Ctrl+V` |
+| Bing Visual Search | `bing` | `Ctrl+V` |
+| TinEye | `tineye` | `Ctrl+V` |
+| Lenso.ai | `lenso` | `Ctrl+V` |
+| Baidu | `baidu` | `Ctrl+V` |
+| Sogou | `sogou` | click the camera icon, then `Ctrl+V` |
+| Shutterstock | `shutterstock` | click "Search by image", then `Ctrl+V` |
+
+With Lens on, a **Search** button joins the pills above the bar and shows the engines (`Google Lens`, `Yandex +2`, `All`). Click it (or press `Shift+L`) to open a list where you can tick any number of engines, or All. Arrow keys or `Tab` move, `Space` ticks, `Enter` confirms (and turns Lens on, if `Shift+L` opened the list), `Esc` or right-click closes. The choice applies to this screenshot only; the next one starts from `config.toml` again. `--engines google,yandex` (or `HQF_ENGINES`) sets the starting list for one run.
+
+The image stays on the clipboard until you copy something else, so you can paste it in every page, and again later. Two cases need the clipboard back afterwards:
+
+- With OCR, the text replaces the image once you have pasted once in each page.
+- With Clipboard set to Path, the path comes back the same way.
+
+If you don't paste in every page, they take over after 5 minutes. Clipboard None isn't available with Lens, since there would be nothing to paste.
+
+Every engine opens its own tab, and each one sees the image only when you paste it there (see [Privacy](#privacy)).
 
 ### OCR
 
@@ -388,6 +438,8 @@ prompt = "auto"
 # openai only: NAME of the env var that holds the API key
 apiKeyEnv = ""
 timeout = 120
+# Drop heading marks and extra spaces from the text
+tidy = true
 ```
 
 Models:
@@ -396,7 +448,16 @@ Models:
 
 A general vision model such as `qwen2.5vl` or `gemma3` works too. With `prompt = "auto"` it asks for plain text only, code in fenced blocks, maths as LaTeX and tables as Markdown. It is slower and heavier, but the formatting is better.
 
-Output is cleaned on every model. Maths becomes `$...$` / `$$...$$`, an outer code fence is stripped, and runaway repeated lines are cut. To test a model without opening the overlay:
+Output is cleaned on every model. Maths becomes `$...$` / `$$...$$`, an outer code fence is stripped, and runaway repeated lines are cut.
+
+With `tidy` on (the default) the text is also tidied, line by line:
+
+- Markdown heading marks go: `## Note` becomes `Note` (`Note` with an `===` underline too). The prompt for general models also asks for no headings.
+- Runs of spaces inside a line become one space, and spaces at the start and end of lines go. Tabs and odd spaces (no-break, thin, ...) count as spaces.
+- Indentation that is part of the layout stays: list items keep their nesting, and only the indent every line of a paragraph shares is removed.
+- Code blocks (```` ``` ```` or `~~~` fences) and `` `inline code` `` keep their spacing; only spaces at line ends are removed there.
+
+Set `tidy = false` to get the model's text as it is. To test a model without opening the overlay:
 
 ```bash
 HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr from the Nix package
@@ -409,7 +470,8 @@ HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr 
 - `HQF_FORMAT`: file type for this run, same as `--format`
 - `HQF_CLIPBOARD`: `image`, `path` or `none`, same as `--clipboard`
 - `HQF_METADATA`: `strip` or `keep`, same as `--metadata`
-- `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
+- `HQF_ENGINES`: image search engines, same as `--engines`
+- `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`, `HQF_OCR_TIDY`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 
 ## Noctalia theme sync

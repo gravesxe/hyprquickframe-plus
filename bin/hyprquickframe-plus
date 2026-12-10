@@ -36,7 +36,13 @@ Actions (what to do with the capture; combine freely):
   -e, --edit           Open the capture in satty (or gradia) first
   -t, --temp           Clipboard only. Do not save to ~/Pictures/Screenshots
   -s, --share          Send to your phone over KDE Connect
-  -l, --lens           Open Google Lens (you paste with Ctrl+V)
+  -l, --lens           Image search: open the engines in your browser
+                       with the capture on the clipboard (paste with Ctrl+V)
+      --engines LIST   Image search engines for -l, separated by commas:
+                       google, yandex, bing, tineye, lenso, baidu, sogou,
+                       shutterstock, or all. Default: [search] engines in
+                       config.toml (google). Shift+L in the overlay
+                       picks them for that screenshot only
   -o, --ocr            Copy the text in the image instead of the image
 
 Save:
@@ -48,7 +54,7 @@ Save:
                        the type for that screenshot only
   -c, --clipboard WHAT What to copy: image (default), path (the saved
                        file's path, as text) or none (save only; with
-                       --temp, none means image). Default: [save]
+                       --temp or --lens, none means image). Default: [save]
                        clipboard in config.toml. C in the overlay
                        switches it for that screenshot only
       --metadata WHAT  strip (default) or keep the image's hidden data
@@ -73,13 +79,16 @@ Examples:
   $PROG -f webp                  Region, saved as WebP (this run only)
   $PROG --screen -f ask          Focused monitor, choose the format first
   $PROG -c path                  Region, copy the saved file's path
+  $PROG -l --engines google,yandex,tineye
+                                 Region, search it on three engines
 
-Keys inside the overlay: r w s a A(shift+a) e t k l o f c m, esc/q to quit.
+Keys inside the overlay: r w s a A(shift+a) e t k l L(shift+l) o f c m,
+esc/q to quit.
 
 Environment:
-  HQF_MODE, HQF_ACTION, HQF_FORMAT, HQF_CLIPBOARD, HQF_METADATA
-                         Same as --mode, --action, --format, --clipboard
-                         and --metadata. Options win.
+  HQF_MODE, HQF_ACTION, HQF_FORMAT, HQF_CLIPBOARD, HQF_METADATA, HQF_ENGINES
+                         Same as --mode, --action, --format, --clipboard,
+                         --metadata and --engines. Options win.
   HQF_DIR                Directory holding shell.qml, if it is somewhere odd.
 
 Config: ~/.config/hyprquickframe-plus/config.toml (see the README).
@@ -97,6 +106,7 @@ actions=""
 format=""
 clipboard=""
 metadata=""
+engines=""
 dry_run=0
 
 set_mode() {
@@ -147,6 +157,19 @@ set_metadata() {
     esac
 }
 
+set_engines() {
+    e=$(printf '%s' "$1" | tr 'A-Z,+' 'a-z  ')
+    for x in $e; do
+        case "$x" in
+            google|yandex|bing|tineye|lenso|baidu|sogou|shutterstock|all) ;;
+            *) die "bad search engine '$x' (use: google, yandex, bing, tineye, lenso, baidu, sogou, shutterstock or all)" ;;
+        esac
+    done
+    e=$(printf '%s' "$e" | tr -s ' ' ',' | sed 's/^,//; s/,$//')
+    [ -n "$e" ] || die "--engines needs at least one engine"
+    engines="$e"
+}
+
 need_value() {
     [ "$2" -ge 2 ] || die "option '$1' needs a value"
 }
@@ -175,6 +198,8 @@ while [ $# -gt 0 ]; do
         --clipboard=*) set_clipboard "${1#*=}" ;;
         --metadata) need_value "$1" $#; set_metadata "$2"; shift ;;
         --metadata=*) set_metadata "${1#*=}" ;;
+        --engines) need_value "$1" $#; set_engines "$2"; shift ;;
+        --engines=*) set_engines "${1#*=}" ;;
         --no-dmabuf) export QS_DISABLE_DMABUF=1 ;;
         --dry-run) dry_run=1 ;;
         --) shift; break ;;
@@ -226,6 +251,7 @@ fi
 [ -z "$format" ] || export HQF_FORMAT="$format"
 [ -z "$clipboard" ] || export HQF_CLIPBOARD="$clipboard"
 [ -z "$metadata" ] || export HQF_METADATA="$metadata"
+[ -z "$engines" ] || export HQF_ENGINES="$engines"
 
 if [ "$dry_run" -eq 1 ]; then
     echo "HQF_MODE=${HQF_MODE:-}"
@@ -233,6 +259,7 @@ if [ "$dry_run" -eq 1 ]; then
     echo "HQF_FORMAT=${HQF_FORMAT:-}"
     echo "HQF_CLIPBOARD=${HQF_CLIPBOARD:-}"
     echo "HQF_METADATA=${HQF_METADATA:-}"
+    echo "HQF_ENGINES=${HQF_ENGINES:-}"
     echo "QS_DISABLE_DMABUF=${QS_DISABLE_DMABUF:-}"
     echo "run: ${qs:-quickshell} -p $shell_dir -n"
     exit 0

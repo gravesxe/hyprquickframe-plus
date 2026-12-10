@@ -59,9 +59,9 @@ Rectangle {
         "lens": {
             "icon": "󰥷",
             "label": "Lens",
-            "hint": "Search with Google Lens",
+            "hint": "Image search",
             "key": "L",
-            "desc": "Open Google Lens in your browser with the capture on the clipboard. Press Ctrl+V there to search."
+            "desc": "Open image search (Google Lens, Yandex, TinEye, ...) in your browser with the capture on the clipboard. Press Ctrl+V there to search. Shift+L picks the engines."
         },
         "ocr": {
             "icon": "\u{F113D}",

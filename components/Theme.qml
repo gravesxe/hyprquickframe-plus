@@ -59,6 +59,7 @@ Scope {
     readonly property string ocrPrompt: source.ocrPrompt || ""
     readonly property string ocrApiKeyEnv: source.ocrApiKeyEnv || ""
     readonly property string ocrTimeout: source.ocrTimeout !== undefined ? String(source.ocrTimeout) : ""
+    readonly property bool ocrTidy: String(_get("ocrTidy", true)) === "true"
     readonly property string postSaveHook: source.hooksPostSaveHook || ""
     // [save] section. format: any format ImageMagick can write, or "ask".
     readonly property string saveFormat: String(_get("saveFormat", "jpeg"))
@@ -66,6 +67,9 @@ Scope {
     // clipboard: "image" (the picture), "path" (where the file is) or "none".
     readonly property string saveClipboard: String(_get("saveClipboard", "image"))
     readonly property bool saveStripMetadata: String(_get("saveStripMetadata", true)) === "true"
+    // [search] engines: list of engine ids (see searchEngineList in shell.qml),
+    // or one string separated by commas. Normalised in shell.qml.
+    readonly property var searchEngines: source.searchEngines !== undefined ? source.searchEngines : ["google"]
     readonly property bool saveOptimise: String(_get("saveOptimise", true)) === "true"
 
     function parseTOML(text) {
@@ -81,6 +85,24 @@ Scope {
             const secMatch = line.match(/^\[(\w+)\]$/);
             if (secMatch) {
                 section = secMatch[1];
+                continue;
+            }
+            // Arrays of strings: key = ["a", "b"], also spread over lines
+            // (as Home Manager may write them). Items are strings only.
+            const arrayMatch = line.match(/^(\w+)\s*=\s*\[(.*)$/);
+            if (arrayMatch) {
+                let body = arrayMatch[2];
+                while (body.replace(/"[^"]*"|'[^']*'/g, "").indexOf("]") === -1 && i + 1 < lines.length)
+                    body += "\n" + lines[++i];
+                body = body.replace(/("[^"]*"|'[^']*')|#[^\n]*/g, (m, str) => str || "");
+                const items = [];
+                const re = /"([^"]*)"|'([^']*)'/g;
+                let m;
+                while ((m = re.exec(body)) !== null)
+                    items.push(m[1] !== undefined ? m[1] : m[2]);
+                const rawKey = arrayMatch[1];
+                const key = section ? section + rawKey.charAt(0).toUpperCase() + rawKey.slice(1) : rawKey;
+                result[key] = items;
                 continue;
             }
             const quotedMatch = line.match(/^(\w+)\s*=\s*"([^"]*)"/);

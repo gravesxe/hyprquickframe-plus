@@ -49,15 +49,16 @@ Scope {
     // as text) or "none" (save only). Default: HQF_CLIPBOARD (--clipboard) >
     // [save] clipboard. The Clipboard button (or C) cycles it for this
     // screenshot only. "none" is not allowed with Temp (nothing would be
-    // kept at all): turning Temp on switches it to "image".
+    // kept at all) or Lens (image search pastes the image): turning either
+    // on switches it to "image".
     readonly property string configuredClipboard: normaliseClipboard(Quickshell.env("HQF_CLIPBOARD") || theme.saveClipboard)
     property string chosenClipboard: ""
     readonly property string clipboardMode: {
         const m = chosenClipboard || configuredClipboard;
-        return m === "none" && tempActive ? "image" : m;
+        return m === "none" && (tempActive || lensActive) ? "image" : m;
     }
     // Strip metadata (EXIF, XMP, comments, dates) from what is saved, copied,
-    // shared and sent to Lens. Default: HQF_METADATA (--metadata) > [save]
+    // shared and pasted into image search. Default: HQF_METADATA (--metadata) > [save]
     // stripMetadata (true). The Metadata button (or M) flips it for this
     // screenshot only.
     readonly property bool configuredStrip: {
@@ -72,6 +73,34 @@ Scope {
         if (tempActive && (chosenClipboard || configuredClipboard) === "none")
             chosenClipboard = "image";
     }
+    // Image search needs the image on the clipboard, so None is out too
+    onLensActiveChanged: {
+        if (lensActive && (chosenClipboard || configuredClipboard) === "none")
+            chosenClipboard = "image";
+    }
+    // Image search engines (the Lens action). Each opens its own page in the
+    // browser, where you paste the screenshot (Ctrl+V): pasting uses the
+    // browser's own session, which uploading from here can't (see lensFn).
+    // note: what to do on that page, shown in the picker.
+    readonly property var searchEngineList: [
+        { "id": "google", "name": "Google Lens", "url": "https://lens.google.com/", "note": "Ctrl+V" },
+        { "id": "yandex", "name": "Yandex", "url": "https://yandex.com/images/", "note": "Ctrl+V" },
+        { "id": "bing", "name": "Bing Visual Search", "url": "https://www.bing.com/visualsearch", "note": "Ctrl+V" },
+        { "id": "tineye", "name": "TinEye", "url": "https://tineye.com/", "note": "Ctrl+V" },
+        { "id": "lenso", "name": "Lenso.ai", "url": "https://lenso.ai/", "note": "Ctrl+V" },
+        { "id": "baidu", "name": "Baidu", "url": "https://graph.baidu.com/pcpage/index?tpl_from=pc", "note": "Ctrl+V" },
+        { "id": "sogou", "name": "Sogou", "url": "https://pic.sogou.com/", "note": "camera icon, then Ctrl+V" },
+        { "id": "shutterstock", "name": "Shutterstock", "url": "https://www.shutterstock.com/", "note": "Search by image, then Ctrl+V" }
+    ]
+    // Default: HQF_ENGINES (--engines) > [search] engines (["google"]).
+    readonly property var configuredEngines: normaliseEngines(Quickshell.env("HQF_ENGINES") || theme.searchEngines)
+    // Picked for this screenshot in the engine picker (null = default)
+    property var chosenEngines: null
+    readonly property var searchEngines: chosenEngines || configuredEngines
+    // Engine picker: open, its highlighted row (0 = All), and the ticks so far
+    property bool enginePicking: false
+    property int engineIndex: 0
+    property var enginePending: []
     // The picker's grid: the most common still-image formats. Anything else
     // ImageMagick writes still works from config.toml or --format.
     readonly property var pickerFormats: ["PNG", "JPEG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
@@ -81,7 +110,10 @@ Scope {
     property var writableFormats: []
     // The picker is open: from the File type button, or before a capture
     // with format = "ask" (then pendingCapture holds { images, dir }).
-    property bool picking: false
+    property bool formatPicking: false
+    // Any picker is open (file type or search engines): other keys and the
+    // selection are paused meanwhile
+    readonly property bool picking: formatPicking || enginePicking
     property var pendingCapture: null
     property int pickerIndex: 0
     property int connectivityStatus: 0
@@ -110,13 +142,89 @@ Scope {
         return "image";
     }
 
+    // Engine ids from a list or a "a, b c" string: known ones only, in the
+    // order of searchEngineList, at least one (Google Lens).
+    function normaliseEngines(v) {
+        const want = (Array.isArray(v) ? v.map(String) : String(v || "").split(/[\s,+]+/)).map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
+        const ids = searchEngineList.map((e) => e.id);
+        for (const e of want) {
+            if (e !== "all" && ids.indexOf(e) === -1)
+                console.warn("HyprQuickFrame: unknown search engine", e);
+        }
+        const out = want.indexOf("all") !== -1 ? ids : ids.filter((id) => want.indexOf(id) !== -1);
+        return out.length > 0 ? out : ["google"];
+    }
+
+    function engineById(id) {
+        for (const e of searchEngineList) {
+            if (e.id === id)
+                return e;
+        }
+        return null;
+    }
+
+    // Short label for the Search button: "Google Lens", "Yandex +2", "All"
+    function enginesLabel() {
+        const list = searchEngines;
+        if (list.length === searchEngineList.length && list.length > 1)
+            return "All";
+        const first = engineById(list[0]);
+        return (first ? first.name : list[0]) + (list.length > 1 ? " +" + (list.length - 1) : "");
+    }
+
+    function openEngines() {
+        enginePending = searchEngines.slice();
+        engineIndex = 0;
+        enginePicking = true;
+    }
+
+    // Row 0 is "All": ticks every engine, or (when all are ticked) goes back
+    // to just Google Lens. At least one engine always stays ticked.
+    function toggleEngine(row) {
+        if (!enginePicking)
+            return ;
+
+        const ids = searchEngineList.map((e) => e.id);
+        let next;
+        if (row === 0) {
+            next = enginePending.length === ids.length ? ["google"] : ids.slice();
+        } else {
+            const id = ids[row - 1];
+            const on = enginePending.indexOf(id) !== -1;
+            if (on && enginePending.length === 1)
+                return ;
+
+            next = ids.filter((x) => x === id ? !on : enginePending.indexOf(x) !== -1);
+        }
+        enginePending = next;
+    }
+
+    function engineMove(step) {
+        const n = searchEngineList.length + 1;
+        engineIndex = (engineIndex + step + n) % n;
+    }
+
+    // Enter / Done: use the ticked engines for this screenshot, Lens on
+    function confirmEngines() {
+        if (!enginePicking)
+            return ;
+
+        chosenEngines = enginePending.slice();
+        enginePicking = false;
+        lensActive = true;
+    }
+
+    function cancelEngines() {
+        enginePicking = false;
+    }
+
     function toggleStrip() {
         chosenStrip = stripMetadata ? "keep" : "strip";
     }
 
-    // Image -> Path -> None -> Image. None is skipped while Temp is on.
+    // Image -> Path -> None -> Image. None is skipped while Temp or Lens is on.
     function cycleClipboard() {
-        const order = tempActive ? ["image", "path"] : ["image", "path", "none"];
+        const order = tempActive || lensActive ? ["image", "path"] : ["image", "path", "none"];
         chosenClipboard = order[(order.indexOf(clipboardMode) + 1) % order.length];
     }
 
@@ -200,17 +308,18 @@ Scope {
             "images": images,
             "dir": dir
         } : null;
-        picking = true;
+        enginePicking = false;
+        formatPicking = true;
     }
 
     function pickFormat(i) {
-        if (!picking || !pickerCanWrite(i))
+        if (!formatPicking || !pickerCanWrite(i))
             return ;
 
         const p = pendingCapture;
         chosenFormat = pickerFormats[i];
         pendingCapture = null;
-        picking = false;
+        formatPicking = false;
         if (p)
             startCapture(p.images, p.dir);
 
@@ -221,7 +330,7 @@ Scope {
     function cancelPick() {
         const waiting = pendingCapture !== null;
         pendingCapture = null;
-        picking = false;
+        formatPicking = false;
         if (waiting && instantCapture !== "")
             Qt.quit();
 
@@ -335,8 +444,8 @@ Scope {
                 break;
             }
         }
-        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.clipboardMode !== "image") ? 1 : ""}`,
-            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}; hqf_strip=${root.stripMetadata ? 1 : ""}; hqf_opt=${theme.saveOptimise ? 1 : ""}`];
+        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.copyPath) ? 1 : ""}; hqf_lens_names=${shellEscape(root.searchEngines.map((id) => root.engineById(id).name).join(", "))}`,
+            `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}; hqf_strip=${root.stripMetadata ? 1 : ""}; hqf_opt=${theme.saveOptimise ? 1 : ""}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_copy_bin=${shellEscape(root.copyLocalBin)}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
         s.push(`[ "$hqf_ncap" -gt 0 ] || exit 1`);
@@ -346,7 +455,7 @@ Scope {
         }
         // gradia alone keeps its old behaviour: a single capture is not copied
         if (root.clipboardMode === "image" && (!gradia || multi))
-            s.push(`hqf_copy ${focus}`);
+            s.push(`hqf_copy ${focus} ${shellEscape(images[focus].dest)}`);
         // Lossless shrink, before anything keeps a file (save, path, share);
         // with Temp and only the image copied nothing is kept, so skip it
         if (theme.saveOptimise && (!root.tempActive || root.copyPath || root.shareActive)) {
@@ -370,7 +479,7 @@ Scope {
                 s.push("hqf_share_clipboard");
         }
         if (root.lensActive)
-            s.push(`hqf_lens_image ${focus}`);
+            s.push(`hqf_lens_image ${focus} ` + root.searchEngines.map((id) => shellEscape(root.engineById(id).url)).join(" "));
         if (root.ocrActive)
             s.push(`if hqf_has ${focus}; then hqf_ocr "$(hqf_path ${focus})"; fi`);
         if (gradia) {
@@ -384,12 +493,11 @@ Scope {
         } else {
             s.push("hqf_notify");
         }
-        // Lens borrowed the clipboard for one paste (hqf_lens_hold): wait for
-        // it (max 60s), then put the path back, or leave it empty with None.
-        // Without the wait the one-paste wl-copy would outlive the pipeline.
-        // OCR, if on, does this wait itself and copies its text.
-        if (root.lensActive && !root.ocrActive && root.clipboardMode !== "image")
-            s.push(root.copyPath ? "hqf_lens_restore" : "hqf_lens_wait");
+        // Path mode: Lens borrowed the clipboard for one paste per engine
+        // (hqf_lens_hold): wait for them, then put the path back. OCR, if on,
+        // does this wait itself and copies its text instead.
+        if (root.lensActive && !root.ocrActive && root.copyPath)
+            s.push("hqf_lens_restore");
         s.push("hqf_linger");
         s.push("exit 0");
         return s.join("\n");
@@ -492,32 +600,63 @@ Scope {
     readonly property string scratchDirCmd: "hqf_dir=$(mktemp -d \"${XDG_RUNTIME_DIR:-/tmp}/hyprquickframe.XXXXXX\") || exit 1; "
         + "trap 'rm -rf \"$hqf_dir\"' EXIT; trap 'exit 130' HUP INT TERM; "
 
-    // hqf_lens FILE: put the image on the clipboard, open Google Lens in the
-    // browser and ask the user to paste it (Ctrl+V).
+    // hqf_lens FILE URL...: put the image on the clipboard, open every image
+    // search engine in the browser and ask the user to paste it (Ctrl+V).
     // Why not upload it ourselves: Lens ties the results to the session
     // cookie (NID) of whoever uploaded, so a results link from curl shows
     // "Expired visual search" in the user's browser. A local page that POSTs
     // the image doesn't work either: Google's consent cookie is SameSite=Lax,
     // so it isn't sent on that POST and EU/UK users land on the consent wall.
-    // Pasting into the page uses the browser's own session, so it always works.
-    // With OCR also on (hqf_lens_hold=1) the image is offered for one paste
-    // only, and hqf_lens_wait lets OCR put its text on the clipboard after it.
-    readonly property string lensFn: "hqf_lens_pid=; "
-        + "hqf_lens() { "
-        + "if [ -n \"$hqf_lens_hold\" ]; then "
-        + "wl-copy --foreground --paste-once --type image/png < \"$1\" & hqf_lens_pid=$!; "
-        + "else wl-copy --type image/png < \"$1\" || return 1; fi; "
-        + "setsid -f xdg-open 'https://lens.google.com/' >/dev/null 2>&1 || return 1; "
-        + "notify-send -a HyprQuickFrame -t 10000 'Google Lens' 'Press Ctrl+V in the Lens page to search your screenshot'; }; "
-        // Wait (max 60s) until the Lens paste has happened
-        + "hqf_lens_wait() { [ -n \"$hqf_lens_pid\" ] || return 0; hqf_n=0; "
-        + "while kill -0 \"$hqf_lens_pid\" 2>/dev/null && [ $hqf_n -lt 120 ]; do sleep 0.5; hqf_n=$((hqf_n + 1)); done; "
-        + "kill \"$hqf_lens_pid\" 2>/dev/null; hqf_lens_pid=; }; "
+    // Pasting into the page uses the browser's own session, so it always works,
+    // and the same goes for every other engine.
+    // With OCR or Path on (hqf_lens_hold=1) the image is offered for one paste
+    // per engine, and hqf_lens_wait lets the text or path take over after that.
+    readonly property string lensFn: `hqf_lens_pid=
+hqf_lens() {
+    hqf_lf=$1; shift
+    if [ -n "$hqf_lens_hold" ]; then
+        # One paste per engine, then hqf_lens_wait lets OCR text or the path
+        # take the clipboard. Each wl-copy serves a single paste.
+        hqf_ln=$#
+        # The trap stops the running wl-copy too when hqf_lens_wait gives up.
+        (
+            hqf_c=
+            trap 'kill "$hqf_c" 2>/dev/null; exit 0' TERM
+            hqf_k=0
+            while [ $hqf_k -lt $hqf_ln ]; do
+                wl-copy --foreground --paste-once --type image/png < "$hqf_lf" &
+                hqf_c=$!
+                wait "$hqf_c" || break
+                hqf_k=$((hqf_k + 1))
+            done
+        ) &
+        hqf_lens_pid=$!
+    else
+        # Nothing else wants the clipboard: the image stays until you copy
+        # something else. hqf_copy has already put it there (with the PNG
+        # browsers paste), so only copy if it couldn't.
+        [ -n "$hqf_copied" ] || wl-copy --type image/png < "$hqf_lf" || return 1
+    fi
+    hqf_lok=
+    for hqf_u; do setsid -f xdg-open "$hqf_u" >/dev/null 2>&1 && hqf_lok=1; done
+    [ -n "$hqf_lok" ] || return 1
+    notify-send -a HyprQuickFrame -t 10000 'Image search' "Press Ctrl+V in each page to search your screenshot: $hqf_lens_names"
+}
+# Wait until every engine has had its paste (max 5 minutes)
+hqf_lens_wait() {
+    [ -n "$hqf_lens_pid" ] || return 0
+    hqf_n=0
+    while kill -0 "$hqf_lens_pid" 2>/dev/null && [ $hqf_n -lt 600 ]; do sleep 0.5; hqf_n=$((hqf_n + 1)); done
+    kill "$hqf_lens_pid" 2>/dev/null; hqf_lens_pid=
+}
+`
 
     // hqf_ocr FILE: OCR with a vision model (hqf-ocr from scripts/ocr.rs, config from theme [ocr]),
     // put the text on the clipboard (replaces the image), notify with a preview.
     // A build in the repo (cargo build --release) wins over hqf-ocr on PATH,
     // so running from a checkout uses the code next to this file.
+    // hqf-copy (scripts/clip.rs): a build in the repo wins over PATH, as for hqf-ocr
+    readonly property string copyLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-copy").toString().replace(/^file:\/\//, ""))
     readonly property string ocrLocalBin: decodeURIComponent(Qt.resolvedUrl("target/release/hqf-ocr").toString().replace(/^file:\/\//, ""))
     readonly property string ocrFn: "hqf_ocr() { "
         + "notify-send -a HyprQuickFrame -t 4000 'Extracting text…' " + shellEscape("OCR with " + (theme.ocrModel || "deepseek-ocr:3b")) + "; "
@@ -527,6 +666,7 @@ Scope {
         + "else hqf_o=$(HQF_OCR_PROVIDER=" + shellEscape(theme.ocrProvider) + " HQF_OCR_ENDPOINT=" + shellEscape(theme.ocrEndpoint)
         + " HQF_OCR_MODEL=" + shellEscape(theme.ocrModel) + " HQF_OCR_PROMPT=" + shellEscape(theme.ocrPrompt)
         + " HQF_OCR_API_KEY_ENV=" + shellEscape(theme.ocrApiKeyEnv) + " HQF_OCR_TIMEOUT=" + shellEscape(theme.ocrTimeout)
+        + " HQF_OCR_TIDY=" + (theme.ocrTidy ? "true" : "false")
         + " \"$hqf_ocr_bin\" \"$1\" 2>&1); hqf_rc=$?; fi; "
         + "if [ $hqf_rc -ne 0 ]; then notify-send -u critical -a HyprQuickFrame 'OCR failed' \"$hqf_o\"; "
         + "elif [ -z \"$hqf_o\" ]; then notify-send -a HyprQuickFrame 'No text found' 'Nothing was copied'; "
@@ -563,12 +703,40 @@ hqf_edit() {
     else rm -f "$hqf_f"; fi
     rm -f "$hqf_s" "$HQF_COPY"
 }
+# hqf_clip_png I: set hqf_cl to a PNG of image I, for the clipboard and image
+# search. With $hqf_strip it has no metadata (the PNG result if the type is
+# PNG, else a quick stripped PNG).
+hqf_clip_png() {
+    hqf_cl="$hqf_dir/$1.png"
+    [ -n "$hqf_strip" ] || return 0
+    if [ "$hqf_fmt" = PNG ] && hqf_conv "$1"; then hqf_cl=$(hqf_conv_path "$1")
+    elif hqf_find_im && timeout 30 "$hqf_im" "$hqf_dir/$1.png" -strip -quality 10 "PNG:$hqf_dir/$1.clip.png" >/dev/null 2>&1; then
+        hqf_cl="$hqf_dir/$1.clip.png"
+    fi
+}
+# hqf_copy I DEST: put image I on the clipboard in every form apps paste.
+# Apps only take the types they know, and most only know image/png (a JPEG
+# or WebP alone pastes nothing in Chromium/Electron apps such as Discord).
+# hqf-copy offers them all at once: the chosen type, a PNG, and the file
+# itself (a copy kept like hqf_keep, named like DEST), which apps that take
+# files (Discord, browsers, file managers) attach in the chosen type.
+# Without hqf-copy: just the PNG, with wl-copy.
 hqf_copy() {
     hqf_has "$1" || return 0
-    if hqf_conv "$1"; then wl-copy --type "$hqf_mime" < "$(hqf_conv_path "$1")" && hqf_copied=1
-    elif wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
+    hqf_clip_png "$1"
+    [ -x "$hqf_copy_bin" ] || hqf_copy_bin=$(command -v hqf-copy) || hqf_copy_bin=
+    if [ -n "$hqf_copy_bin" ]; then
+        hqf_ci=
+        if [ "$hqf_fmt" != PNG ] && hqf_conv "$1"; then hqf_ci="$hqf_mime=$(hqf_conv_path "$1")"; fi
+        hqf_keep "$1" "$2" || hqf_p=
+        set -- "image/png=$hqf_cl"
+        [ -z "$hqf_ci" ] || set -- "$hqf_ci" "$@"
+        [ -z "$hqf_p" ] || set -- "$@" --uri "$hqf_p"
+        if "$hqf_copy_bin" "$@"; then hqf_copied=1; return 0; fi
+    fi
+    if wl-copy --type image/png < "$hqf_cl"; then hqf_copied=1; fi
 }
-# hqf_keep I DEST: with Temp, copy image I (in $hqf_fmt, or PNG if that
+# hqf_keep I DEST: copy image I (in $hqf_fmt, or PNG if that
 # can't be written) to a per-user folder in /tmp that outlives the scratch
 # dir, named like DEST would be. Sets hqf_p to the new path (no subshell,
 # so hqf_conv can still set hqf_fmt_err).
@@ -578,6 +746,9 @@ hqf_keep() {
     mkdir -p -m 700 "$hqf_kd" 2>/dev/null
     # Refuse a folder someone else made (or a symlink planted in /tmp)
     { [ -d "$hqf_kd" ] && [ ! -L "$hqf_kd" ] && [ -O "$hqf_kd" ]; } || return 1
+    # Every copied image keeps a file here (for pasting it as a file), so
+    # drop ones older than a day
+    find "$hqf_kd" -maxdepth 1 -type f -mmin +1440 -delete 2>/dev/null
     hqf_n=$(basename -- "$2")
     if hqf_conv "$1"; then hqf_src=$(hqf_conv_path "$1")
     else hqf_src="$hqf_dir/$1.png"; hqf_n="\${hqf_n%.*}.png"; fi
@@ -736,18 +907,14 @@ hqf_share_clipboard() {
     [ "$hqf_nshared" -gt 0 ] || return 0
     sleep 0.2; timeout 5 kdeconnect-cli -d "$hqf_dev" --send-clipboard >/dev/null 2>&1
 }
-# Lens uploads to Google: with $hqf_strip, send a copy without metadata
-# (the PNG result if the type is PNG, else a quick stripped PNG)
+# hqf_lens_image I URL...: image search for image I on every engine URL.
+# The image goes to other sites: hqf_clip_png strips its metadata if asked
 hqf_lens_image() {
     hqf_has "$1" || return 0
-    hqf_l="$hqf_dir/$1.png"
-    if [ -n "$hqf_strip" ]; then
-        if [ "$hqf_fmt" = PNG ] && hqf_conv "$1"; then hqf_l=$(hqf_conv_path "$1")
-        elif hqf_find_im && timeout 30 "$hqf_im" "$hqf_l" -strip -quality 10 "PNG:$hqf_dir/$1.lens.png" >/dev/null 2>&1; then
-            hqf_l="$hqf_dir/$1.lens.png"
-        fi
-    fi
-    if hqf_lens "$hqf_l"; then hqf_lensed=1; else hqf_lens_err=1; fi
+    hqf_clip_png "$1"
+    hqf_l=$hqf_cl
+    shift
+    if hqf_lens "$hqf_l" "$@"; then hqf_lensed=1; else hqf_lens_err=1; fi
 }
 hqf_note() { if [ -n "$hqf_body" ]; then hqf_body="$hqf_body
 $1"; else hqf_body=$1; fi; }
@@ -778,8 +945,8 @@ hqf_notify() {
     elif [ "$hqf_nshared" -eq 1 ]; then hqf_note "Sent to phone"; fi
     if [ -n "$hqf_share_nodev" ]; then hqf_note "Not shared: no reachable KDE Connect device"; fi
     if [ -n "$hqf_share_err" ]; then hqf_note "Sharing to phone failed"; fi
-    if [ -n "$hqf_lensed" ]; then hqf_note "Google Lens opened: press Ctrl+V there"; fi
-    if [ -n "$hqf_lens_err" ]; then hqf_note "Could not open Google Lens"; fi
+    if [ -n "$hqf_lensed" ]; then hqf_note "Image search opened ($hqf_lens_names): press Ctrl+V in each"; fi
+    if [ -n "$hqf_lens_err" ]; then hqf_note "Could not open image search"; fi
     [ -n "$hqf_body" ] || return 0
     [ -n "$hqf_title" ] || hqf_title="Screenshot"
     if [ -s "$hqf_dir/$hqf_focus.out" ]; then
@@ -981,8 +1148,10 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             Shortcut {
                 sequences: ["Escape", "q"]
                 onActivated: {
-                    if (root.picking)
+                    if (root.formatPicking)
                         root.cancelPick();
+                    else if (root.enginePicking)
+                        root.cancelEngines();
                     else
                         Qt.quit();
                 }
@@ -992,31 +1161,62 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             // may be on another monitor's overlay than the one showing it.
             Shortcut {
                 sequences: ["Left", "Backtab"]
-                enabled: root.picking
+                enabled: root.formatPicking
                 onActivated: root.pickerMove(-1)
             }
 
             Shortcut {
                 sequences: ["Right", "Tab"]
-                enabled: root.picking
+                enabled: root.formatPicking
                 onActivated: root.pickerMove(1)
             }
 
             Shortcut {
                 sequence: "Up"
-                enabled: root.picking
+                enabled: root.formatPicking
                 onActivated: root.pickerMove(-root.pickerColumns)
             }
 
             Shortcut {
                 sequence: "Down"
-                enabled: root.picking
+                enabled: root.formatPicking
                 onActivated: root.pickerMove(root.pickerColumns)
+            }
+
+            // Engine picker keys (same reason as above)
+            Shortcut {
+                sequences: ["Up", "Backtab"]
+                enabled: root.enginePicking
+                onActivated: root.engineMove(-1)
+            }
+
+            Shortcut {
+                sequences: ["Down", "Tab"]
+                enabled: root.enginePicking
+                onActivated: root.engineMove(1)
+            }
+
+            Shortcut {
+                sequence: "Space"
+                enabled: root.enginePicking
+                onActivated: root.toggleEngine(root.engineIndex)
+            }
+
+            Shortcut {
+                sequences: ["Return", "Enter"]
+                enabled: root.enginePicking
+                onActivated: root.confirmEngines()
+            }
+
+            Shortcut {
+                sequence: "Shift+L"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.openEngines()
             }
 
             Shortcut {
                 sequences: ["Return", "Enter", "Space"]
-                enabled: root.picking
+                enabled: root.formatPicking
                 onActivated: root.pickFormat(root.pickerIndex)
             }
 
@@ -1157,6 +1357,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             ControlBar {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: segmentedControl
 
                 visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
@@ -1220,6 +1423,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: editToggleButton
 
                 tipTheme: overlay.themeRef
@@ -1243,12 +1449,15 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: lensToggleButton
 
                 tipTheme: overlay.themeRef
-                tipTitle: "Google Lens"
+                tipTitle: "Image search"
                 tipKey: "L"
-                tipText: "Opens Google Lens in your browser with the capture on the clipboard; press Ctrl+V there. Click to turn off."
+                tipText: "Opens " + root.searchEngines.map((id) => root.engineById(id).name).join(", ") + " in your browser with the capture on the clipboard; press Ctrl+V in each. Shift+L picks the engines. Click to turn off."
 
                 visible: overlay.isFocused && !root.capturing && !root.picking
                 active: root.lensActive
@@ -1266,6 +1475,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: tempToggleButton
 
                 tipTheme: overlay.themeRef
@@ -1289,6 +1501,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: shareToggleButton
 
                 tipTheme: overlay.themeRef
@@ -1321,6 +1536,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             QuickToggle {
+                // Above the pill row (File type, Clipboard, Metadata), so
+                // this control's hover tip is drawn over the pills
+                z: 2
                 id: ocrToggleButton
 
                 tipTheme: overlay.themeRef
@@ -1344,6 +1562,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             Row {
+                // Below the bar and the action toggles: their hover tips
+                // open upwards over this row and must stay readable
+                z: 1
                 visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
                 spacing: 10
                 anchors.horizontalCenter: segmentedControl.horizontalCenter
@@ -1374,12 +1595,41 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     onClicked: root.toggleStrip()
                 }
 
+                FileTypeButton {
+                    visible: root.lensActive
+                    theme: overlay.themeRef
+                    title: "Search"
+                    label: root.enginesLabel()
+                    tipKey: "Shift+L"
+                    tipDescription: "Which image search engines the Lens action opens. Click to pick any number of them. The default comes from config.toml."
+                    onClicked: root.openEngines()
+                }
+
+            }
+
+            EnginePicker {
+                anchors.fill: parent
+                z: 100
+                visible: root.enginePicking && overlay.isFocused
+                theme: overlay.themeRef
+                engines: root.searchEngineList
+                selected: root.enginePending
+                index: root.engineIndex
+                onHovered: (i) => {
+                    root.engineIndex = i;
+                }
+                onToggled: (i) => {
+                    root.engineIndex = i;
+                    root.toggleEngine(i);
+                }
+                onDone: root.confirmEngines()
+                onCancelled: root.cancelEngines()
             }
 
             FormatPicker {
                 anchors.fill: parent
                 z: 100
-                visible: root.picking && overlay.isFocused
+                visible: root.formatPicking && overlay.isFocused
                 title: root.pendingCapture ? "Save as" : "File type for this screenshot"
                 theme: overlay.themeRef
                 formats: root.pickerFormats
