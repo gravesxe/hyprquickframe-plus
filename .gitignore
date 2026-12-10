@@ -14,3 +14,6 @@ result-*
 *.swo
 *~
 .DS_Store
+
+# Personal notes
+ideas.md
