@@ -16,13 +16,15 @@ Rectangle {
     property bool ocrActive: false
     property bool translateActive: false
     property var theme: null
-    property real tabItemSize: 100
+    // Each tab is as wide as its icon and label plus the same padding on
+    // both sides, so short and long labels get even gaps
+    property real tabPadding: 16
     property real actionItemSize: 44
     property real actionDividerSize: 20
-    // Keep in sync with root.targetMenuWidth in shell.qml.
     readonly property real actionsWidth: actions.length > 0 ? actions.length * actionItemSize + actionDividerSize : 0
-    // Only tabs on the bar count ([gui] hide can remove some)
-    property real targetMenuWidth: modes.filter((m) => !isCollapsed(m)).length * tabItemSize + actionsWidth + 8
+    // Settled width: only tabs on the bar count (toggled-on actions collapse,
+    // [gui] hide removes some). shell.qml places the action toggles from it.
+    readonly property real targetMenuWidth: modes.filter((m) => !isCollapsed(m)).reduce((w, m) => w + tabWidth(m), 0) + actionsWidth + 8
     readonly property var tabInfo: ({
         "region": {
             "icon": "󰒉",
@@ -127,16 +129,26 @@ Rectangle {
         return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive) || (m === "translate" && translateActive);
     }
 
+    // Width of a tab. Mode tabs are measured bold (the selected one is
+    // drawn bold), so selecting one never changes the layout.
+    function tabWidth(m) {
+        const info = tabInfo[m] || {
+            "icon": "",
+            "label": m
+        };
+        return Math.ceil((isToggle(m) ? tabFont : tabFontBold).advanceWidth(info.icon + "  " + info.label)) + 2 * tabPadding;
+    }
+
     // Centre of a tab in the settled (target) layout, relative to the bar's left edge.
     function tabCenterX(name) {
         let x = 4;
         for (let i = 0; i < modes.length; i++) {
             const m = modes[i];
             if (m === name)
-                return x + tabItemSize / 2;
+                return x + tabWidth(m) / 2;
 
             if (!isCollapsed(m))
-                x += tabItemSize;
+                x += tabWidth(m);
 
             if (m === actionsAfter)
                 x += actionsWidth;
@@ -151,6 +163,21 @@ Rectangle {
     color: theme ? theme.barBackground : "transparent"
     border.color: theme ? theme.barBorder : "transparent"
     border.width: 1
+
+    // Same font as the tab labels
+    FontMetrics {
+        id: tabFont
+
+        font.pixelSize: 15
+        font.weight: Font.Medium
+    }
+
+    FontMetrics {
+        id: tabFontBold
+
+        font.pixelSize: 15
+        font.weight: Font.Bold
+    }
 
     // Inline components don't share the file's id scope, so the bar is passed in as `bar`.
     component TabItem: Item {
@@ -167,7 +194,7 @@ Rectangle {
         }
         property bool collapsed: bar.isCollapsed(modelData)
 
-        width: collapsed ? 0 : bar.tabItemSize
+        width: collapsed ? 0 : bar.tabWidth(modelData)
         height: bar.height - 8
         visible: width > 0
 
@@ -240,14 +267,23 @@ Rectangle {
     Rectangle {
         id: highlight
 
-        width: root.tabItemSize
+        width: root.tabWidth(root.mode)
         height: parent.height - 8
         y: 4
         radius: height / 2
         color: theme ? theme.accent : "transparent"
-        x: root.tabCenterX(root.mode) - root.tabItemSize / 2
+        x: root.tabCenterX(root.mode) - width / 2
 
         Behavior on x {
+            SpringAnimation {
+                spring: 4
+                damping: 0.25
+                mass: 1
+            }
+
+        }
+
+        Behavior on width {
             SpringAnimation {
                 spring: 4
                 damping: 0.25

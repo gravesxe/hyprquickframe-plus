@@ -210,9 +210,6 @@ Scope {
     // the pipeline saves "<base>.png" instead.
     property string lastSavedBase: ""
     property string lastTimestamp: ""
-    // Mirrors ControlBar.targetMenuWidth: 100px per expanded tab, 44px per action + 20px divider.
-    // Only tabs on the bar count: a hidden action may still be on from the command line
-    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive) || (m === "translate" && translateActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
     property var theme: themeObj
     property bool capturing: false
     property bool overlaysVisible: true
@@ -1729,9 +1726,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width - root.targetMenuWidth) / 2 - 15 - width
+                targetX: (overlay.width - segmentedControl.targetMenuWidth) / 2 - 15 - width
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("edit") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("edit") - width / 2
                 onClicked: root.editActive = false
             }
 
@@ -1755,9 +1752,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width - root.targetMenuWidth) / 2 - 15 - width - (root.editActive ? 44 + 10 : 0)
+                targetX: (overlay.width - segmentedControl.targetMenuWidth) / 2 - 15 - width - (root.editActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("lens") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("lens") - width / 2
                 onClicked: root.lensActive = false
             }
 
@@ -1781,9 +1778,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15
+                targetX: (overlay.width + segmentedControl.targetMenuWidth) / 2 + 15
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("temp") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("temp") - width / 2
                 onClicked: root.tempActive = false
             }
 
@@ -1816,9 +1813,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
                 pulse: root.connectivityStatus === 0
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0)
+                targetX: (overlay.width + segmentedControl.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("share") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("share") - width / 2
                 onClicked: root.shareActive = false
             }
 
@@ -1842,9 +1839,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0)
+                targetX: (overlay.width + segmentedControl.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("upload") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("upload") - width / 2
                 onClicked: root.uploadActive = false
             }
 
@@ -1868,9 +1865,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0)
+                targetX: (overlay.width + segmentedControl.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("ocr") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("ocr") - width / 2
                 onClicked: root.ocrActive = false
             }
 
@@ -1893,9 +1890,9 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 shadowColor: overlay.themeRef.toggleShadow
                 borderColor: overlay.themeRef.barBorder
                 borderWidth: 1
-                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0) + (root.ocrActive ? 44 + 10 : 0)
+                targetX: (overlay.width + segmentedControl.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0) + (root.ocrActive ? 44 + 10 : 0)
                 targetY: segmentedControl.y + segmentedControl.height / 2
-                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("translate") - width / 2
+                sourceX: (overlay.width - segmentedControl.targetMenuWidth) / 2 + segmentedControl.tabCenterX("translate") - width / 2
                 onClicked: root.translateActive = false
             }
 
