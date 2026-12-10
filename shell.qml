@@ -364,10 +364,12 @@ Scope {
         } else {
             s.push("hqf_notify");
         }
-        // Lens borrowed the clipboard for one paste: put the path back after
-        // it (OCR, if on, replaces the clipboard with text instead)
-        if (root.copyPath && root.lensActive && !root.ocrActive)
-            s.push("hqf_lens_restore");
+        // Lens borrowed the clipboard for one paste (hqf_lens_hold): wait for
+        // it (max 60s), then put the path back, or leave it empty with None.
+        // Without the wait the one-paste wl-copy would outlive the pipeline.
+        // OCR, if on, does this wait itself and copies its text.
+        if (root.lensActive && !root.ocrActive && root.clipboardMode !== "image")
+            s.push(root.copyPath ? "hqf_lens_restore" : "hqf_lens_wait");
         s.push("hqf_linger");
         s.push("exit 0");
         return s.join("\n");
