@@ -1,6 +1,6 @@
 # hyprquickframe-plus
 
-My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, image search (Google Lens, Yandex, TinEye and more), local OCR, optional upload for a link, and actions you can combine.
+My fork of [HyprQuickFrame](https://github.com/Ronin-CK/HyprQuickFrame), a Quickshell screenshot tool for Hyprland. It adds multi-monitor capture, image search (Google Lens, Yandex, TinEye and more), local OCR with an optional translation step, optional upload for a link, and actions you can combine.
 
 ![License](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Wayland](https://img.shields.io/badge/Wayland-Native-green.svg)
@@ -18,7 +18,9 @@ Upload (off by default) puts the screenshot on a temporary public host and copie
 
 OCR copies the text from a screenshot. Maths comes out as LaTeX and code as code blocks. It runs on a local model (Ollama, `deepseek-ocr:3b` by default) or any OpenAI-compatible server.
 
-Edit, Temp, Share, Upload, Lens and OCR can all be on at once.
+Translate opens the OCR text in Google Translate, Bing Translator or DeepL in your browser.
+
+Edit, Temp, Share, Upload, Lens, OCR and Translate can all be on at once.
 
 Hover tips show a name and key after 1 second over icon buttons, then a description after 2 seconds.
 
@@ -38,6 +40,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `l`: toggle image search (Lens)
 - `shift + l`: pick the image search engines, for this screenshot
 - `o`: toggle OCR
+- `y`: toggle Translate (turns OCR on too)
 - `f`: choose the file type for this screenshot
 - `c`: copy the image, its file path, the upload link, or nothing, for this screenshot
 - `m`: strip or keep the image's metadata, for this screenshot
@@ -59,8 +62,9 @@ Every capture goes through the same steps:
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
 6. **Upload** (optional) to a temporary host, and copy the link (see [Upload](#upload)).
 7. **Lens** (image search) opens every chosen engine in your browser with the image on the clipboard. Press `Ctrl+V` in each page (see [Image search](#image-search)).
-8. **OCR** replaces the clipboard image with the text and shows a preview. It runs last, so Share still gets the image. If Lens is also on, the text replaces the image only after you have pasted once in each engine's page, or after 5 minutes.
-9. One notification lists what happened.
+8. **OCR** replaces the clipboard image with the text and shows a preview. It runs after Share and Lens, so they still get the image. If Lens is also on, the text replaces the image only after you have pasted once in each engine's page, or after 5 minutes.
+9. **Translate** (optional) opens the text in a translation site in your browser (see [Translate](#translate)).
+10. One notification lists what happened.
 
 With Share, Upload, Lens or OCR on, a plain click in region mode does nothing. A stray click can't send the whole screen.
 
@@ -74,7 +78,7 @@ Nothing is uploaded unless Upload is on. Without it, image search uploads nothin
 
 With Upload on, the screenshot goes to the upload host (Litterbox by default) and anyone with the link can see it until it expires. The host also sees your IP address. Engines that search by link fetch the image from there. Turn Upload off for anything private.
 
-OCR sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine.
+OCR sends the screenshot only to the endpoint you set. The default is Ollama on `localhost`, so nothing leaves the machine. With Translate on, the text goes to the translation site in the page address, so it is also in your browser history.
 
 Temp keeps nothing in `~/Pictures`. Upload, Lens and OCR still work with Temp; the image stays in the temp directory until they finish.
 
@@ -197,6 +201,7 @@ programs.hyprquickframe-plus.settings = {
     temp = "#58a6ff";
     lens = "#E67E22";
     upload = "#3FB950";
+    translate = "#F2CC60";
     ocr = "#9B59B6";
     shadow = "#80000000";
   };
@@ -222,7 +227,7 @@ Mode (pick one):
   -r, --region   -w, --window   --screen   -A, --all   -S, --all-separate
 
 Actions (combine freely):
-  -a, --action LIST    comma, + or space separated: edit, temp, share, upload, lens, ocr
+  -a, --action LIST    comma, + or space separated: edit, temp, share, upload, lens, ocr, translate
   -e, --edit           open in satty (or gradia) first
   -t, --temp           clipboard only, save nothing
   -s, --share          send to your phone over KDE Connect
@@ -233,6 +238,7 @@ Actions (combine freely):
   --engines LIST       engines for -l: google, yandex, bing, tineye, lenso,
                        baidu, sogou, shutterstock or all (comma separated)
   -o, --ocr            copy the text instead of the image
+  -y, --translate      after OCR, open the text in a translation site
 
 Save:
   -f, --format FMT     file type for this run: jpeg, png, webp, avif, ... or ask
@@ -255,6 +261,7 @@ hyprquickframe-plus -w -t                  # window mode, clipboard only
 hyprquickframe-plus --screen -t            # focused monitor to the clipboard, instantly
 hyprquickframe-plus --all -e               # all monitors stitched, then edit
 hyprquickframe-plus -t -o                  # region, copy the text, save nothing
+hyprquickframe-plus -t -y                  # region, copy the text and open it translated
 hyprquickframe-plus -m region -a edit,share
 hyprquickframe-plus -f webp                # region, saved as WebP (this run only)
 hyprquickframe-plus --screen -f ask        # focused monitor, pick the type first
@@ -353,6 +360,7 @@ hide = ["share", "ocr"]
 | `share` | the Share tab |
 | `upload` | the Upload tab, its Keep pill and `u` |
 | `ocr` | the Text (OCR) tab |
+| `translate` | the Translate tab and `y` |
 | `screen` | the This screen button |
 | `all` | the All monitors, combined button |
 | `all-separate` | the All monitors, separate button |
@@ -575,6 +583,32 @@ Set `tidy = false` to get the model's text as it is. To test a model without ope
 ```bash
 HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr from the Nix package
 ```
+
+### Translate
+
+Translate (`y`) opens the OCR text in a translation site in your browser, translated into your language. It needs the text, so it turns OCR on; turning OCR off turns it off.
+
+```toml
+[translate]
+# true = Translate is on for every screenshot (the Translate tab turns it off for one)
+enabled = false
+# "google" (Google Translate), "bing" (Bing Translator) or "deepl"
+site = "google"
+# Language to translate into, as a code: "en", "es", "fr", "de", "ja", ...
+language = "en"
+```
+
+The source language is detected by the site. The text is still copied as usual.
+
+| Site | id | What happens |
+| --- | --- | --- |
+| Google Translate | `google` | opens with the text filled in and translated |
+| Bing Translator | `bing` | opens with the text filled in and translated |
+| DeepL | `deepl` | opens empty: press `Ctrl+V`. DeepL ignores text in the address unless the source language is given, and it uses the target language you last picked on the site |
+
+Text too long for a page address (a few thousand letters, fewer in scripts such as Chinese or Arabic) opens the page empty too, ready to paste, and the notification says so. Language codes differ a little between sites for some languages: Chinese is `zh-CN` on Google and `zh-Hans` on Bing.
+
+Site and language are set in `config.toml` only. The text goes to the site in the page address, so it ends up in your browser history (see [Privacy](#privacy)).
 
 ### Environment variables
 

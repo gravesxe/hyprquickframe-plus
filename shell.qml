@@ -27,7 +27,7 @@ Scope {
     property bool instantFired: false
     // GUI items [gui] hide can remove (with their keys). Region, Window, Edit
     // and Temp always stay. Command-line flags still work for hidden ones.
-    readonly property var hideableItems: ["lens", "share", "upload", "ocr", "screen", "all", "all-separate", "name", "type", "clipboard", "metadata"]
+    readonly property var hideableItems: ["lens", "share", "upload", "ocr", "translate", "screen", "all", "all-separate", "name", "type", "clipboard", "metadata"]
     readonly property var hiddenItems: {
         const v = theme.guiHide;
         const want = (Array.isArray(v) ? v.map(String) : String(v || "").split(/[\s,+]+/)).map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
@@ -40,7 +40,7 @@ Scope {
     function shown(id) {
         return hiddenItems.indexOf(id) === -1;
     }
-    readonly property var modes: ["lens", "edit", "region", "window", "temp", "share", "upload", "ocr"].filter((m) => shown(m))
+    readonly property var modes: ["lens", "edit", "region", "window", "temp", "share", "upload", "ocr", "translate"].filter((m) => shown(m))
     // One-shot capture buttons shown in the ControlBar (after "window").
     readonly property var actions: [["screen", "screen"], ["allCombined", "all"], ["allSeparate", "all-separate"]].filter((a) => shown(a[1])).map((a) => a[0])
     // HQF_ACTION accepts one action or several separated by commas, "+" or
@@ -50,7 +50,44 @@ Scope {
     property bool editActive: envActions.indexOf("edit") !== -1
     property bool shareActive: envActions.indexOf("share") !== -1
     property bool lensActive: envActions.indexOf("lens") !== -1
-    property bool ocrActive: envActions.indexOf("ocr") !== -1
+    // Translate needs OCR's text, so it turns OCR on (also when it is on
+    // from the start); turning OCR off turns Translate off.
+    property bool ocrActive: envActions.indexOf("ocr") !== -1 || envActions.indexOf("translate") !== -1 || theme.translateEnabled
+    // Open the OCR text in a translation site ([translate] in config.toml).
+    property bool translateActive: envActions.indexOf("translate") !== -1 || theme.translateEnabled
+    onTranslateActiveChanged: {
+        if (translateActive && !ocrActive)
+            ocrActive = true;
+    }
+    onOcrActiveChanged: {
+        if (!ocrActive && translateActive)
+            translateActive = false;
+    }
+    // [translate] site and language (config only), checked here so the
+    // pipeline only ever sees known values
+    readonly property var translateSites: ({
+        "google": "Google Translate",
+        "bing": "Bing Translator",
+        "deepl": "DeepL"
+    })
+    readonly property string translateSite: {
+        const s = String(theme.translateSite || "").trim().toLowerCase();
+        if (translateSites[s] !== undefined)
+            return s;
+
+        if (s !== "")
+            console.warn("HyprQuickFrame: unknown translate site", theme.translateSite, "- using google");
+        return "google";
+    }
+    readonly property string translateLanguage: {
+        const l = String(theme.translateLanguage || "").trim();
+        if (/^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$/.test(l))
+            return l;
+
+        if (l !== "")
+            console.warn("HyprQuickFrame: bad translate language", theme.translateLanguage, "- using en");
+        return "en";
+    }
     // Upload to a temporary public host ([upload] in config.toml; Litterbox
     // by default). Off unless HQF_ACTION has "upload" or [upload] enabled.
     property bool uploadActive: envActions.indexOf("upload") !== -1 || theme.uploadEnabled
@@ -175,7 +212,7 @@ Scope {
     property string lastTimestamp: ""
     // Mirrors ControlBar.targetMenuWidth: 100px per expanded tab, 44px per action + 20px divider.
     // Only tabs on the bar count: a hidden action may still be on from the command line
-    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
+    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive) || (m === "translate" && translateActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
     property var theme: themeObj
     property bool capturing: false
     property bool overlaysVisible: true
@@ -535,7 +572,7 @@ Scope {
                 break;
             }
         }
-        const s = [root.ocrFn + root.lensFn + root.uploadFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.copyPath || root.copyLink) ? 1 : ""}; hqf_expiry=${shellEscape(root.uploadExpiry)}`,
+        const s = [root.ocrFn + root.translateFn + root.lensFn + root.uploadFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.copyPath || root.copyLink) ? 1 : ""}; hqf_expiry=${shellEscape(root.uploadExpiry)}`,
             `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}; hqf_strip=${root.stripMetadata ? 1 : ""}; hqf_opt=${theme.saveOptimise ? 1 : ""}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_copy_bin=${shellEscape(root.copyLocalBin)}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
@@ -586,6 +623,9 @@ Scope {
             }).join(" "));
         if (root.ocrActive)
             s.push(`if hqf_has ${focus}; then hqf_ocr "$(hqf_path ${focus})"; fi`);
+        // After OCR: its text is on the clipboard (DeepL and long text paste it)
+        if (root.ocrActive && root.translateActive)
+            s.push(`if [ -n "$hqf_ocr_ok" ]; then hqf_translate "$hqf_o"; fi`);
         if (gradia) {
             // gradia edits the saved file itself; no notification (old behaviour)
             // The saved file is dest, or base.png if the type couldn't be written
@@ -802,6 +842,35 @@ hqf_copy_link() {
 }
 # Percent-encode a link for a search URL's query
 hqf_urlenc() { printf '%s' "$1" | sed 's/%/%25/g; s/:/%3A/g; s#/#%2F#g; s/?/%3F/g; s/&/%26/g; s/=/%3D/g; s/#/%23/g; s/+/%2B/g; s/ /%20/g'; }
+`
+
+    // hqf_translate TEXT: open TEXT in the [translate] site (setsid -f
+    // xdg-open, like image search). Google and Bing take the text in the
+    // address and translate straight away; DeepL ignores text there unless
+    // the source language is given, so it opens empty and you paste (OCR
+    // has put the text on the clipboard). Text too long for the address
+    // (Bing refuses URLs over ~4 KB, Google over ~16 KB) is pasted too.
+    readonly property string translateFn: `hqf_translated=; hqf_tr_paste=; hqf_tr_err=; hqf_tr_name=
+# hqf_urlenc_all TEXT: percent-encode every byte but letters, digits and -._~
+hqf_urlenc_all() {
+    printf '%s' "$1" | od -An -tx1 -v | LC_ALL=C awk 'BEGIN { for (i = 0; i < 256; i++) h[sprintf("%02x", i)] = i }
+        { for (j = 1; j <= NF; j++) { c = h[$j]; if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 || c == 46 || c == 95 || c == 126) printf "%c", c; else printf "%%%s", toupper($j) } }'
+}
+hqf_translate() {
+    hqf_tl=$(hqf_urlenc_all ${shellEscape(root.translateLanguage)})
+    hqf_tr_name=${shellEscape(root.translateSites[root.translateSite])}
+    case ${shellEscape(root.translateSite)} in
+        deepl) hqf_tr_url="https://www.deepl.com/translator"; hqf_tr_max=0 ;;
+        bing) hqf_tr_url="https://www.bing.com/translator?from=auto-detect&to=$hqf_tl"; hqf_tr_max=3800 ;;
+        *) hqf_tr_url="https://translate.google.com/?sl=auto&tl=$hqf_tl&op=translate"; hqf_tr_max=6000 ;;
+    esac
+    hqf_tr_paste=1
+    if [ "$hqf_tr_max" -gt 0 ]; then
+        hqf_te=$(hqf_urlenc_all "$1")
+        if [ \${#hqf_te} -le "$hqf_tr_max" ]; then hqf_tr_url="$hqf_tr_url&text=$hqf_te"; hqf_tr_paste=; fi
+    fi
+    if setsid -f xdg-open "$hqf_tr_url" >/dev/null 2>&1; then hqf_translated=1; else hqf_tr_err=1; fi
+}
 `
 
     // hqf-copy (scripts/clip.rs): a build in the repo wins over PATH, as for hqf-ocr
@@ -1129,6 +1198,9 @@ hqf_notify() {
         [ -z "$hqf_lens_paste_names" ] || hqf_note "Image search opened ($hqf_lens_paste_names): press Ctrl+V in each"
     fi
     if [ -n "$hqf_lens_err" ]; then hqf_note "Could not open image search"; fi
+    # A prefilled page shows itself; only say so when a paste is needed
+    if [ -n "$hqf_translated" ] && [ -n "$hqf_tr_paste" ]; then hqf_note "$hqf_tr_name opened: press Ctrl+V to translate the text"; fi
+    if [ -n "$hqf_tr_err" ]; then hqf_note "Could not open $hqf_tr_name"; fi
     [ -n "$hqf_body" ] || return 0
     [ -n "$hqf_title" ] || hqf_title="Screenshot"
     if [ -s "$hqf_dir/$hqf_focus.out" ]; then
@@ -1489,6 +1561,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
             }
 
             Shortcut {
+                sequence: "y"
+                enabled: !root.capturing && !root.picking && root.shown("translate")
+                onActivated: root.translateActive = !root.translateActive
+            }
+
+            Shortcut {
                 sequence: "f"
                 enabled: !root.capturing && !root.picking && root.shown("type")
                 onActivated: root.openPicker()
@@ -1569,6 +1647,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 uploadActive: root.uploadActive
                 lensActive: root.lensActive
                 ocrActive: root.ocrActive
+                translateActive: root.translateActive
                 theme: overlay.themeRef
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
@@ -1596,6 +1675,11 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onOcrToggled: {
                     if (!root.capturing)
                         root.ocrActive = true;
+
+                }
+                onTranslateToggled: {
+                    if (!root.capturing)
+                        root.translateActive = true;
 
                 }
                 onUploadToggled: {
@@ -1788,6 +1872,31 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 targetY: segmentedControl.y + segmentedControl.height / 2
                 sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("ocr") - width / 2
                 onClicked: root.ocrActive = false
+            }
+
+            QuickToggle {
+                // Above the pill row, so this control's hover tip is drawn over the pills
+                z: 2
+                id: translateToggleButton
+
+                tipTheme: overlay.themeRef
+                tipTitle: "Translate"
+                tipKey: "Y"
+                tipText: "Opens the OCR text in " + root.translateSites[root.translateSite] + " (to " + root.translateLanguage + "). Click to turn off."
+
+                visible: overlay.isFocused && !root.capturing && !root.picking
+                active: root.translateActive
+                icon: ""
+                imageSource: Qt.resolvedUrl("assets/icons/translate.svg")
+                iconColor: overlay.themeRef.toggleTranslate
+                backgroundColor: overlay.themeRef.toggleBackground
+                shadowColor: overlay.themeRef.toggleShadow
+                borderColor: overlay.themeRef.barBorder
+                borderWidth: 1
+                targetX: (overlay.width + root.targetMenuWidth) / 2 + 15 + (root.tempActive ? 44 + 10 : 0) + (root.shareActive ? 44 + 10 : 0) + (root.uploadActive ? 44 + 10 : 0) + (root.ocrActive ? 44 + 10 : 0)
+                targetY: segmentedControl.y + segmentedControl.height / 2
+                sourceX: (overlay.width - root.targetMenuWidth) / 2 + segmentedControl.tabCenterX("translate") - width / 2
+                onClicked: root.translateActive = false
             }
 
             Row {

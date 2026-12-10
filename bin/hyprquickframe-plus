@@ -52,6 +52,8 @@ Actions (what to do with the capture; combine freely):
                        config.toml (google). Shift+L in the overlay
                        picks them for that screenshot only
   -o, --ocr            Copy the text in the image instead of the image
+  -y, --translate      After OCR (turned on too), open the text in Google
+                       Translate, Bing or DeepL ([translate] in config.toml)
 
 Save:
   -f, --format FMT     File type for this run (saved file and clipboard):
@@ -92,10 +94,11 @@ Examples:
   $PROG --screen -f ask          Focused monitor, choose the format first
   $PROG -c path                  Region, copy the saved file's path
   $PROG -t -u                    Region, upload, copy the link, save nothing
+  $PROG -t -y                    Region, read the text, open it translated
   $PROG -l --engines google,yandex,tineye
                                  Region, search it on three engines
 
-Keys inside the overlay: r w s a A(shift+a) e t k u l L(shift+l) o f c m n,
+Keys inside the overlay: r w s a A(shift+a) e t k u l L(shift+l) o y f c m n,
 esc/q to quit.
 
 Environment:
@@ -138,13 +141,13 @@ set_mode() {
 add_actions() {
     for a in $(printf '%s' "$1" | tr 'A-Z,+' 'a-z  '); do
         case "$a" in
-            edit|temp|share|upload|lens|ocr)
+            edit|temp|share|upload|lens|ocr|translate)
                 case ",$actions," in
                     *",$a,"*) ;;
                     *) actions="${actions:+$actions,}$a" ;;
                 esac
                 ;;
-            *) die "unknown action '$a' (use: edit, temp, share, upload, lens, ocr)" ;;
+            *) die "unknown action '$a' (use: edit, temp, share, upload, lens, ocr, translate)" ;;
         esac
     done
 }
@@ -228,6 +231,7 @@ while [ $# -gt 0 ]; do
         --expiry=*) set_expiry "${1#*=}" ;;
         -l|--lens) add_actions lens ;;
         -o|--ocr) add_actions ocr ;;
+        -y|--translate) add_actions ocr; add_actions translate ;;
         -f|--format) need_value "$1" $#; set_format "$2"; shift ;;
         --format=*) set_format "${1#*=}" ;;
         -c|--clipboard) need_value "$1" $#; set_clipboard "$2"; shift ;;

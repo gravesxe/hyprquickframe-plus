@@ -42,6 +42,7 @@ Scope {
     readonly property color toggleLens: _color("toggleLens")
     readonly property color toggleOcr: _color("toggleOcr")
     readonly property color toggleUpload: _color("toggleUpload")
+    readonly property color toggleTranslate: _color("toggleTranslate")
     readonly property color shareConnected: _color("shareConnected")
     readonly property color sharePending: _color("sharePending")
     readonly property color shareErrorIcon: _color("shareErrorIcon")
@@ -83,6 +84,10 @@ Scope {
     readonly property var uploadHeaders: Array.isArray(source.uploadHeaders) ? source.uploadHeaders.map(String) : []
     readonly property string uploadResponse: source.uploadResponse || ""
     readonly property string uploadTimeout: source.uploadTimeout !== undefined ? String(source.uploadTimeout) : ""
+    // [translate] section; see config.toml. Normalised in shell.qml.
+    readonly property bool translateEnabled: String(_get("translateEnabled", false)) === "true"
+    readonly property string translateSite: String(_get("translateSite", "google"))
+    readonly property string translateLanguage: String(_get("translateLanguage", "en"))
     readonly property var guiHide: source.guiHide !== undefined ? source.guiHide : []
     readonly property var searchEngines: source.searchEngines !== undefined ? source.searchEngines : ["google"]
     readonly property bool saveOptimise: String(_get("saveOptimise", true)) === "true"

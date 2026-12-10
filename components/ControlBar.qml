@@ -14,6 +14,7 @@ Rectangle {
     property bool uploadActive: false
     property bool lensActive: false
     property bool ocrActive: false
+    property bool translateActive: false
     property var theme: null
     property real tabItemSize: 100
     property real actionItemSize: 44
@@ -78,6 +79,13 @@ Rectangle {
             "hint": "Extract text (OCR) to clipboard",
             "key": "O",
             "desc": "Copy the text in the capture to the clipboard, read by a local vision model."
+        },
+        "translate": {
+            "icon": "\u{F05CA}",
+            "label": "Translate",
+            "hint": "Translate the text",
+            "key": "Y",
+            "desc": "After OCR, open the text in Google Translate, DeepL or Bing Translator (set in config.toml). Turns OCR on."
         }
     })
     readonly property var actionInfo: ({
@@ -108,14 +116,15 @@ Rectangle {
     signal uploadToggled()
     signal lensToggled()
     signal ocrToggled()
+    signal translateToggled()
     signal actionTriggered(string action)
 
     function isToggle(m) {
-        return m === "edit" || m === "temp" || m === "share" || m === "upload" || m === "lens" || m === "ocr";
+        return m === "edit" || m === "temp" || m === "share" || m === "upload" || m === "lens" || m === "ocr" || m === "translate";
     }
 
     function isCollapsed(m) {
-        return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive);
+        return (m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "upload" && uploadActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive) || (m === "translate" && translateActive);
     }
 
     // Centre of a tab in the settled (target) layout, relative to the bar's left edge.
@@ -182,6 +191,8 @@ Rectangle {
                     tabItem.bar.lensToggled();
                 else if (tabItem.modelData === "ocr")
                     tabItem.bar.ocrToggled();
+                else if (tabItem.modelData === "translate")
+                    tabItem.bar.translateToggled();
                 else
                     tabItem.bar.modeSelected(tabItem.modelData);
             }

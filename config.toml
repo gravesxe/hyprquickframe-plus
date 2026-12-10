@@ -29,6 +29,7 @@ annotationTool = "satty"
 #   "share"         Share tab (KDE Connect)
 #   "upload"        Upload tab, its Keep pill and the U key
 #   "ocr"           Text tab (OCR)
+#   "translate"     Translate tab and the Y key
 #   "screen"        This screen button
 #   "all"           All monitors, combined button
 #   "all-separate"  All monitors, separate button
@@ -62,6 +63,8 @@ lens = "#E67E22"
 ocr = "#9B59B6"
 # Upload toggle icon color
 upload = "#3FB950"
+# Translate toggle icon color
+translate = "#F2CC60"
 
 [share]
 # Icon color when device is reachable
@@ -93,6 +96,23 @@ timeout = 120
 # spaces inside lines and spaces at the start/end of lines. Code blocks keep
 # their spacing. false = keep the model's text as it is.
 tidy = true
+
+[translate]
+# Translate (key Y): after OCR, open the text in a translation site in your
+# browser. Turns OCR on. The text goes to that site in the page address, so
+# it also lands in your browser history. Off by default; true turns it on for
+# every screenshot (the Translate tab turns it off again for one).
+enabled = false
+# "google" (Google Translate), "bing" (Bing Translator) or "deepl".
+# Google and Bing get the text in the address and translate straight away.
+# DeepL can't take text that way: it opens empty, press Ctrl+V (the text is
+# on the clipboard), and it uses the language you last picked there.
+# Text too long for an address (a few thousand letters, fewer in scripts
+# like Chinese or Arabic) also opens empty, ready to paste.
+site = "google"
+# Language to translate into, as a code: "en", "es", "fr", "de", "ja",
+# "zh-CN" (Google) / "zh-Hans" (Bing), ... The source language is detected.
+language = "en"
 
 [upload]
 # Upload each screenshot to a temporary public host and copy the link (key U).
