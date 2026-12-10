@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// File type picker: opened from the File type button (or F), and before each
+// File type picker: opened from the Type button (or F), and before each
 // capture when [save] format = "ask". A full-screen layer
 // that eats clicks (so the selection underneath can't change) with a grid of
 // common formats in the middle. Every format ImageMagick can write still works

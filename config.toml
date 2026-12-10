@@ -89,7 +89,7 @@ engines = ["google"]
 # Any type your ImageMagick can write: "jpeg", "png", "webp", "avif", "jxl",
 # "heic", "qoi", "tiff", "bmp", ... (run `magick -list format`; a "w" in the
 # Mode column means it can write it). "ask" shows the picker before each capture.
-# The File type button (or F) in the overlay changes the type for that one
+# The Type button (or F) in the overlay changes the type for that one
 # screenshot only; the next one starts from this default again.
 # If a type can't be written (missing codec, image too big for ICO, ...),
 # PNG is used instead and the notification says so. Image search and OCR always use PNG.

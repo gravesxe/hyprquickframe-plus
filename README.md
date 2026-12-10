@@ -341,7 +341,7 @@ format = "jpeg"
 quality = 0
 ```
 
-The **File type** button above the bar (or `f`) shows the current type and opens a picker with the 20 most common types. Types your ImageMagick can't write are greyed out. Use the arrow keys and `Enter`, or click; `Esc` or right-click closes it. The pick applies to this screenshot only. The next one starts from the `config.toml` default again, so the config stays the one place that sets it (Home Manager included).
+The **Type** button above the bar (or `f`) shows the current type and opens a picker with the 20 most common types. Types your ImageMagick can't write are greyed out. Use the arrow keys and `Enter`, or click; `Esc` or right-click closes it. The pick applies to this screenshot only. The next one starts from the `config.toml` default again, so the config stays the one place that sets it (Home Manager included).
 
 `--format` (or `HQF_FORMAT`) sets the starting type for one run, for example in a keybind.
 
@@ -369,7 +369,7 @@ This needs the `hqf-copy` helper (see [Requirements](#requirements)), because `w
 clipboard = "image"
 ```
 
-The **Clipboard** button next to File type (or `c`) cycles Image → Path → None for this screenshot only. `--clipboard path` (or `HQF_CLIPBOARD=path`) sets the starting value for one run.
+The **Clipboard** button next to Type (or `c`) cycles Image → Path → None for this screenshot only. `--clipboard path` (or `HQF_CLIPBOARD=path`) sets the starting value for one run.
 
 None copies nothing and only saves. It can't be picked while Temp or Lens is on: with Temp nothing would be kept at all, and image search needs the image on the clipboard to paste. Turning Temp or Lens on while None is set switches it to Image, and it stays Image if you turn them off again. OCR still puts its text on the clipboard with None.
 
@@ -389,7 +389,7 @@ randomName = false
 
 Screenshots are named `screenshot-<date>_<time>` by default (with the monitor name added for `Shift+a`). With `randomName` on they get 5 to 10 random letters and digits instead, such as `k3v9x0q.jpg`, so the name says nothing about when you took it. This applies to the saved file, the file on the clipboard (what Discord or a browser shows when you paste it) and a copied path, Temp included. With `Shift+a` each monitor gets its own name.
 
-The **Name** button next to Metadata (or `n`) switches between Date and Random for this screenshot only. `--name random` (or `HQF_NAME=random`) sets the starting value for one run. The post-save hook's `%t` placeholder is still the date and time.
+The **Name** button, first in the row above the bar (or `n`), switches between Date and Random for this screenshot only. `--name random` (or `HQF_NAME=random`) sets the starting value for one run. The post-save hook's `%t` placeholder is still the date and time.
 
 ### Metadata and lossless shrinking
 

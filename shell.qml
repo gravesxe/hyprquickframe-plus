@@ -118,7 +118,7 @@ Scope {
     // Formats the local ImageMagick can write (filled by formatProbe).
     // Empty = unknown, so the picker allows all.
     property var writableFormats: []
-    // The picker is open: from the File type button, or before a capture
+    // The picker is open: from the Type button, or before a capture
     // with format = "ask" (then pendingCapture holds { images, dir }).
     property bool formatPicking: false
     // Any picker is open (file type or search engines): other keys and the
@@ -1617,6 +1617,15 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
                 FileTypeButton {
                     theme: overlay.themeRef
+                    title: "Name"
+                    label: root.randomName ? "Random" : "Date"
+                    tipKey: "N"
+                    tipDescription: "Random gives the file a random name (saved, on the clipboard and as a path) instead of screenshot-<date and time>, so the name gives nothing away. Click to switch; the default comes from config.toml."
+                    onClicked: root.toggleName()
+                }
+
+                FileTypeButton {
+                    theme: overlay.themeRef
                     label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
                     onClicked: root.openPicker()
                 }
@@ -1637,15 +1646,6 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                     tipKey: "M"
                     tipDescription: "Strip removes hidden data (EXIF, XMP, comments, dates) from the saved, copied, shared and searched image. Keep leaves it. Click to switch; the default comes from config.toml."
                     onClicked: root.toggleStrip()
-                }
-
-                FileTypeButton {
-                    theme: overlay.themeRef
-                    title: "Name"
-                    label: root.randomName ? "Random" : "Date"
-                    tipKey: "N"
-                    tipDescription: "Random gives the file a random name (saved, on the clipboard and as a path) instead of screenshot-<date and time>, so the name gives nothing away. Click to switch; the default comes from config.toml."
-                    onClicked: root.toggleName()
                 }
 
                 FileTypeButton {
