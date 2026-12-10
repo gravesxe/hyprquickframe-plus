@@ -46,6 +46,11 @@ Save:
                        one before each capture. Default: [save] format
                        in config.toml (jpeg). F in the overlay changes
                        the type for that screenshot only
+  -c, --clipboard WHAT What to copy: image (default), path (the saved
+                       file's path, as text) or none (save only; with
+                       --temp, none means image). Default: [save]
+                       clipboard in config.toml. C in the overlay
+                       switches it for that screenshot only
 
 Other:
       --no-dmabuf      Set QS_DISABLE_DMABUF=1 (fixes a blank overlay on
@@ -63,12 +68,14 @@ Examples:
   $PROG -m region -a edit,share  Region, edit, then send to phone
   $PROG -f webp                  Region, saved as WebP (this run only)
   $PROG --screen -f ask          Focused monitor, choose the format first
+  $PROG -c path                  Region, copy the saved file's path
 
-Keys inside the overlay: r w s a A(shift+a) e t k l o f, esc/q to quit.
+Keys inside the overlay: r w s a A(shift+a) e t k l o f c, esc/q to quit.
 
 Environment:
-  HQF_MODE, HQF_ACTION, HQF_FORMAT
-                         Same as --mode, --action and --format. Options win.
+  HQF_MODE, HQF_ACTION, HQF_FORMAT, HQF_CLIPBOARD
+                         Same as --mode, --action, --format and --clipboard.
+                         Options win.
   HQF_DIR                Directory holding shell.qml, if it is somewhere odd.
 
 Config: ~/.config/hyprquickframe-plus/config.toml (see the README).
@@ -84,6 +91,7 @@ die() {
 mode=""
 actions=""
 format=""
+clipboard=""
 dry_run=0
 
 set_mode() {
@@ -118,6 +126,14 @@ set_format() {
     format="$f"
 }
 
+set_clipboard() {
+    c=$(printf '%s' "$1" | tr 'A-Z' 'a-z')
+    case "$c" in
+        image|path|none) clipboard="$c" ;;
+        *) die "bad clipboard '$1' (use: image, path or none)" ;;
+    esac
+}
+
 need_value() {
     [ "$2" -ge 2 ] || die "option '$1' needs a value"
 }
@@ -142,6 +158,8 @@ while [ $# -gt 0 ]; do
         -o|--ocr) add_actions ocr ;;
         -f|--format) need_value "$1" $#; set_format "$2"; shift ;;
         --format=*) set_format "${1#*=}" ;;
+        -c|--clipboard) need_value "$1" $#; set_clipboard "$2"; shift ;;
+        --clipboard=*) set_clipboard "${1#*=}" ;;
         --no-dmabuf) export QS_DISABLE_DMABUF=1 ;;
         --dry-run) dry_run=1 ;;
         --) shift; break ;;
@@ -191,11 +209,13 @@ fi
 [ -z "$mode" ] || export HQF_MODE="$mode"
 [ -z "$actions" ] || export HQF_ACTION="$actions"
 [ -z "$format" ] || export HQF_FORMAT="$format"
+[ -z "$clipboard" ] || export HQF_CLIPBOARD="$clipboard"
 
 if [ "$dry_run" -eq 1 ]; then
     echo "HQF_MODE=${HQF_MODE:-}"
     echo "HQF_ACTION=${HQF_ACTION:-}"
     echo "HQF_FORMAT=${HQF_FORMAT:-}"
+    echo "HQF_CLIPBOARD=${HQF_CLIPBOARD:-}"
     echo "QS_DISABLE_DMABUF=${QS_DISABLE_DMABUF:-}"
     echo "run: ${qs:-quickshell} -p $shell_dir -n"
     exit 0

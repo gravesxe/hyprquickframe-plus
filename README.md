@@ -35,6 +35,7 @@ Region and window capture, satty or gradia for editing, and KDE Connect sharing 
 - `l`: toggle Google Lens
 - `o`: toggle OCR
 - `f`: choose the file type for this screenshot
+- `c`: copy the image, its file path, or nothing, for this screenshot
 - `esc` / `q`: quit
 
 Every option is also on the bar at the bottom. An active action shows as a coloured pill. Click the pill to turn it off.
@@ -47,7 +48,7 @@ Every capture goes through the same steps:
 
 1. **Capture** into a private temp directory (`mktemp -d` under `$XDG_RUNTIME_DIR`, or `/tmp` if that is unset). It is deleted on exit.
 2. **Edit** (optional) in satty. Copy or press Enter to keep the result, or `Ctrl+S` to save. Closing satty without either drops that image.
-3. **Clipboard:** the image is copied, in the chosen file type.
+3. **Clipboard:** the image is copied, in the chosen file type. In path mode this step comes after Save, and the file's path is copied as text instead. With None it is skipped (see [Clipboard: image, path or none](#clipboard-image-path-or-none)).
 4. **Save** to `~/Pictures/Screenshots` in the chosen file type (JPG by default, see [File type](#file-type)), unless Temp is on.
 5. **Share** to your phone over KDE Connect. If no device answers, the notification says so.
 6. **Lens** opens your browser with the image on the clipboard. Press `Ctrl+V` on the Lens page.
@@ -215,6 +216,7 @@ Actions (combine freely):
 
 Save:
   -f, --format FMT     file type for this run: jpeg, png, webp, avif, ... or ask
+  -c, --clipboard WHAT copy the image (default), the file's path, or none
 
 Other:
   --no-dmabuf          fix a blank overlay on Nvidia Vulkan
@@ -330,6 +332,24 @@ The type applies to the saved file and to the clipboard, so Temp copies in it to
 
 Lens and OCR always use PNG. If a type can't be written (a missing codec, or an image too large for ICO), PNG is used and the notification says so.
 
+### Clipboard: image, path or none
+
+```toml
+[save]
+# "image" (the picture), "path" (the file's full path, as text) or "none" (save only)
+clipboard = "image"
+```
+
+The **Clipboard** button next to File type (or `c`) cycles Image → Path → None for this screenshot only. `--clipboard path` (or `HQF_CLIPBOARD=path`) sets the starting value for one run.
+
+None copies nothing and only saves. It can't be picked while Temp is on, since then nothing would be kept at all. Turning Temp on while None is set switches it to Image, and it stays Image if you turn Temp off again. OCR still puts its text on the clipboard with None, and Lens still borrows the clipboard for one paste.
+
+In path mode the clipboard gets the saved file's path. With several monitors (`Shift+a`) it gets every path, one per line. With Temp nothing goes to `~/Pictures`, so the file is kept in `$TMPDIR/hyprquickframe-plus-<uid>/` (`/tmp/...` by default) and that path is copied. The folder is private to you, and the system clears it like the rest of `/tmp`.
+
+- With Lens, the image is on the clipboard for one paste in the Lens page, then the path comes back (or after 60 seconds).
+- With OCR, the text replaces the path, as it does the image.
+- With Share, the phone gets the file but not the clipboard, since a local path is no use there.
+
 ### OCR
 
 ```toml
@@ -363,6 +383,7 @@ HQF_OCR_MODEL=qwen2.5vl:7b target/release/hqf-ocr some-image.png   # or hqf-ocr 
 - `HQF_MODE`: start in `region` or `window`, or capture straight away with `screen`, `allCombined` or `allSeparate`
 - `HQF_ACTION`: pre-set actions (see above)
 - `HQF_FORMAT`: file type for this run, same as `--format`
+- `HQF_CLIPBOARD`: `image`, `path` or `none`, same as `--clipboard`
 - `HQF_OCR_PROVIDER`, `HQF_OCR_MODEL`, `HQF_OCR_ENDPOINT`, `HQF_OCR_PROMPT`, `HQF_OCR_API_KEY_ENV`, `HQF_OCR_TIMEOUT`: override the `[ocr]` settings in `config.toml`
 - `QS_DISABLE_DMABUF=1`: fixes a blank overlay on Nvidia Vulkan (see Troubleshooting)
 

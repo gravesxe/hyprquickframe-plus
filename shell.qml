@@ -45,6 +45,23 @@ Scope {
     // one screenshot, so the next run starts from the default again.
     property string chosenFormat: ""
     readonly property string saveFormat: chosenFormat || (askFormat ? "JPEG" : configuredFormat)
+    // What goes on the clipboard: "image" (default), "path" (the file's path
+    // as text) or "none" (save only). Default: HQF_CLIPBOARD (--clipboard) >
+    // [save] clipboard. The Clipboard button (or C) cycles it for this
+    // screenshot only. "none" is not allowed with Temp (nothing would be
+    // kept at all): turning Temp on switches it to "image".
+    readonly property string configuredClipboard: normaliseClipboard(Quickshell.env("HQF_CLIPBOARD") || theme.saveClipboard)
+    property string chosenClipboard: ""
+    readonly property string clipboardMode: {
+        const m = chosenClipboard || configuredClipboard;
+        return m === "none" && tempActive ? "image" : m;
+    }
+    readonly property bool copyPath: clipboardMode === "path"
+    readonly property bool copyNone: clipboardMode === "none"
+    onTempActiveChanged: {
+        if (tempActive && (chosenClipboard || configuredClipboard) === "none")
+            chosenClipboard = "image";
+    }
     // The picker's grid: the most common still-image formats. Anything else
     // ImageMagick writes still works from config.toml or --format.
     readonly property var pickerFormats: ["PNG", "JPEG", "WEBP", "AVIF", "JXL", "HEIC", "GIF", "BMP", "TIFF", "QOI", "JP2", "TGA", "ICO", "PSD", "EXR", "HDR", "DDS", "PPM", "PCX", "XPM"]
@@ -71,6 +88,22 @@ Scope {
 
     function shellEscape(s) {
         return "'" + s.replace(/'/g, "'\\''") + "'";
+    }
+
+    function normaliseClipboard(c) {
+        const s = String(c || "").trim().toLowerCase();
+        if (s === "image" || s === "path" || s === "none")
+            return s;
+
+        if (s !== "")
+            console.warn("HyprQuickFrame: unknown clipboard setting", c, "- using image");
+        return "image";
+    }
+
+    // Image -> Path -> None -> Image. None is skipped while Temp is on.
+    function cycleClipboard() {
+        const order = tempActive ? ["image", "path"] : ["image", "path", "none"];
+        chosenClipboard = order[(order.indexOf(clipboardMode) + 1) % order.length];
     }
 
     // "jpg" -> "JPEG", ".webp" -> "WEBP", "ask" -> "ASK". Empty, or anything
@@ -288,7 +321,7 @@ Scope {
                 break;
             }
         }
-        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && root.ocrActive ? 1 : ""}`,
+        const s = [root.ocrFn + root.lensFn + root.pipelineFns + root.scratchDirCmd, `hqf_focus=${focus}; hqf_pics=${shellEscape(dir)}; hqf_lens_hold=${root.lensActive && (root.ocrActive || root.clipboardMode !== "image") ? 1 : ""}`,
             `hqf_fmt=${shellEscape(root.saveFormat)}; hqf_ext=${shellEscape(formatExt(root.saveFormat))}; hqf_mime=${shellEscape(formatMime(root.saveFormat))}; hqf_quality=${Math.max(0, Math.min(100, Math.round(theme.saveQuality || 0)))}`];
         for (let i = 0; i < images.length; i++)
             s.push(`hqf_capture ${i} ${images[i].grim}`);
@@ -298,16 +331,23 @@ Scope {
                 s.push(`hqf_edit ${i}`);
         }
         // gradia alone keeps its old behaviour: a single capture is not copied
-        if (!gradia || multi)
+        if (root.clipboardMode === "image" && (!gradia || multi))
             s.push(`hqf_copy ${focus}`);
         if (!root.tempActive) {
             for (let i = 0; i < images.length; i++)
                 s.push(`hqf_save ${i} ${shellEscape(images[i].dest)}`);
         }
+        // Path mode: after saving, so the path is the saved file (or a copy
+        // kept in the temp folder with Temp). Every image's path, one per line.
+        if (root.copyPath)
+            s.push("hqf_copy_path " + images.map((im, i) => `${i} ${shellEscape(im.dest)}`).join(" "));
         if (root.shareActive) {
             for (let i = 0; i < images.length; i++)
                 s.push(`hqf_share ${i}`);
-            s.push("hqf_share_clipboard");
+            // A local path is no use on the phone, and with None the
+            // clipboard holds something unrelated
+            if (root.clipboardMode === "image")
+                s.push("hqf_share_clipboard");
         }
         if (root.lensActive)
             s.push(`hqf_lens_image ${focus}`);
@@ -324,6 +364,10 @@ Scope {
         } else {
             s.push("hqf_notify");
         }
+        // Lens borrowed the clipboard for one paste: put the path back after
+        // it (OCR, if on, replaces the clipboard with text instead)
+        if (root.copyPath && root.lensActive && !root.ocrActive)
+            s.push("hqf_lens_restore");
         s.push("hqf_linger");
         s.push("exit 0");
         return s.join("\n");
@@ -473,7 +517,7 @@ Scope {
     // from the scratch dir, and kdeconnectd reads the file asynchronously, so
     // hqf_linger waits a moment before the EXIT trap deletes the dir.
     readonly property string pipelineFns: `
-hqf_ncap=0; hqf_nsaved=0; hqf_nshared=0; hqf_copied=; hqf_save_err=; hqf_dev=
+hqf_ncap=0; hqf_nsaved=0; hqf_nshared=0; hqf_copied=; hqf_save_err=; hqf_dev=; hqf_paths=; hqf_npaths=0; hqf_path_err=
 hqf_share_nodev=; hqf_share_err=; hqf_shared_tmp=; hqf_lensed=; hqf_lens_err=; hqf_fmt_err=
 hqf_has() { [ -s "$hqf_dir/$1.png" ]; }
 hqf_path() {
@@ -500,6 +544,43 @@ hqf_copy() {
     hqf_has "$1" || return 0
     if hqf_conv "$1"; then wl-copy --type "$hqf_mime" < "$(hqf_conv_path "$1")" && hqf_copied=1
     elif wl-copy --type image/png < "$hqf_dir/$1.png"; then hqf_copied=1; fi
+}
+# hqf_keep I DEST: with Temp, copy image I (in $hqf_fmt, or PNG if that
+# can't be written) to a per-user folder in /tmp that outlives the scratch
+# dir, named like DEST would be. Sets hqf_p to the new path (no subshell,
+# so hqf_conv can still set hqf_fmt_err).
+hqf_keep() {
+    hqf_p=
+    hqf_kd="\${TMPDIR:-/tmp}/hyprquickframe-plus-$(id -u)"
+    mkdir -p -m 700 "$hqf_kd" 2>/dev/null
+    # Refuse a folder someone else made (or a symlink planted in /tmp)
+    { [ -d "$hqf_kd" ] && [ ! -L "$hqf_kd" ] && [ -O "$hqf_kd" ]; } || return 1
+    hqf_n=$(basename -- "$2")
+    if hqf_conv "$1"; then hqf_src=$(hqf_conv_path "$1")
+    else hqf_src="$hqf_dir/$1.png"; hqf_n="\${hqf_n%.*}.png"; fi
+    cp -f "$hqf_src" "$hqf_kd/$hqf_n" && hqf_p="$hqf_kd/$hqf_n"
+}
+# hqf_copy_path I DEST [I DEST ...]: put the files' paths on the clipboard as
+# text, one per line: the saved file, else (Temp, or saving failed) a kept copy.
+hqf_copy_path() {
+    while [ $# -ge 2 ]; do
+        if hqf_has "$1"; then
+            if [ -s "$hqf_dir/$1.out" ]; then hqf_p=$(cat "$hqf_dir/$1.out")
+            else hqf_keep "$1" "$2" || hqf_p=; fi
+            if [ -z "$hqf_p" ]; then hqf_path_err=1
+            else
+                hqf_paths="\${hqf_paths:+$hqf_paths
+}$hqf_p"; hqf_npaths=$((hqf_npaths + 1))
+            fi
+        fi
+        shift 2
+    done
+    [ -n "$hqf_paths" ] || return 0
+    printf '%s' "$hqf_paths" | wl-copy --type text/plain && hqf_copied=path
+}
+hqf_lens_restore() {
+    [ -n "$hqf_paths" ] || return 0
+    hqf_lens_wait; printf '%s' "$hqf_paths" | wl-copy --type text/plain
 }
 # hqf_convert SRC DST: write SRC in format $hqf_fmt with ImageMagick 7
 # (magick) or 6 (convert). The "FMT:" prefix picks the coder, whatever the
@@ -572,6 +653,10 @@ hqf_notify() {
     # OCR already showed its own "Text copied" preview, and the image is no
     # longer on the clipboard, so say nothing about the clipboard here
     if [ -n "$hqf_ocr_ok" ]; then :
+    elif [ -n "$hqf_path_err" ] && [ -z "$hqf_copied" ]; then hqf_note "Path not copied: could not keep the file in \${TMPDIR:-/tmp}"
+    elif [ "$hqf_copied" = path ]; then
+        if [ "$hqf_npaths" -gt 1 ]; then hqf_note "$hqf_npaths paths copied to clipboard"; else hqf_note "Path copied to clipboard"; fi
+        [ -n "$hqf_title" ] || hqf_title="Screenshot Path Copied"
     elif [ -n "$hqf_copied" ]; then
         if [ "$hqf_ncap" -gt 1 ]; then hqf_note "Focused monitor copied to clipboard"; else hqf_note "Copied to clipboard"; fi
         [ -n "$hqf_title" ] || hqf_title="Screenshot Copied"
@@ -905,6 +990,12 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onActivated: root.openPicker()
             }
 
+            Shortcut {
+                sequence: "c"
+                enabled: !root.capturing && !root.picking
+                onActivated: root.cycleClipboard()
+            }
+
             RegionSelector {
                 id: regionSelector
 
@@ -1133,14 +1224,28 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 onClicked: root.ocrActive = false
             }
 
-            FileTypeButton {
+            Row {
                 visible: overlay.isFocused && overlay.isReady && !root.capturing && !root.picking
-                theme: overlay.themeRef
-                label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
+                spacing: 10
                 anchors.horizontalCenter: segmentedControl.horizontalCenter
                 anchors.bottom: segmentedControl.top
                 anchors.bottomMargin: 12
-                onClicked: root.openPicker()
+
+                FileTypeButton {
+                    theme: overlay.themeRef
+                    label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
+                    onClicked: root.openPicker()
+                }
+
+                FileTypeButton {
+                    theme: overlay.themeRef
+                    title: "Clipboard"
+                    label: root.copyPath ? "Path" : root.copyNone ? "None" : "Image"
+                    tipKey: "C"
+                    tipDescription: "Copy the image, the file's path as text, or nothing (save only; not with Temp). With Temp and Path the file is kept in /tmp. Click to switch; the default comes from config.toml."
+                    onClicked: root.cycleClipboard()
+                }
+
             }
 
             FormatPicker {

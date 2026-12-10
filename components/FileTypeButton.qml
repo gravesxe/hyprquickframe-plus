@@ -5,8 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Small pill above the bar showing the file type ("File type  JPG").
-// Clicking it opens the picker, which changes the type for this screenshot.
+// Small pill above the bar: a name and its current value ("File type  JPG").
+// Used for the file type (click opens the picker) and the clipboard
+// content (click switches image/path). Both apply to this screenshot only.
 
 import QtQuick
 
@@ -14,7 +15,10 @@ Rectangle {
     id: root
 
     property var theme: null
+    property string title: "File type"
     property string label: ""
+    property string tipKey: "F"
+    property string tipDescription: "The type for this screenshot, saved and copied. Click to change it. The default comes from config.toml."
 
     signal clicked()
 
@@ -33,7 +37,7 @@ Rectangle {
 
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: "File type"
+            text: root.title
             color: root.theme ? root.theme.barText : "white"
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -65,9 +69,9 @@ Rectangle {
         id: tip
 
         theme: root.theme
-        title: "File type"
-        key: "F"
-        description: "The type for this screenshot, saved and copied. Click to change it. The default comes from config.toml."
+        title: root.title
+        key: root.tipKey
+        description: root.tipDescription
         hovering: mouse.containsMouse
     }
 

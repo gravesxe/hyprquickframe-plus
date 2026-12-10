@@ -78,6 +78,13 @@ format = "jpeg"
 # Quality for lossy types (jpeg, webp, avif, jxl, heic, ...), 1-100.
 # 0 = ImageMagick's default for that type.
 quality = 0
+# What goes on the clipboard: "image" (the picture), "path" (the file's
+# full path, as text) or "none" (nothing; the screenshot is only saved).
+# With Temp and "path", the file is kept in /tmp/hyprquickframe-plus-<uid>/
+# so the path stays valid. "none" can't be used with Temp (nothing would be
+# kept): Temp switches it to "image".
+# The Clipboard button (or C) in the overlay changes it for that one screenshot.
+clipboard = "image"
 
 [hooks]
 # Command to run after a screenshot is saved (leave empty to disable)
