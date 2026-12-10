@@ -25,9 +25,24 @@ Scope {
     // in region mode underneath, which is never seen.
     readonly property string instantCapture: ["screen", "allCombined", "allSeparate"].indexOf(Quickshell.env("HQF_MODE")) !== -1 ? Quickshell.env("HQF_MODE") : ""
     property bool instantFired: false
-    property var modes: ["lens", "edit", "region", "window", "temp", "share", "ocr"]
+    // GUI items [gui] hide can remove (with their keys). Region, Window, Edit
+    // and Temp always stay. Command-line flags still work for hidden ones.
+    readonly property var hideableItems: ["lens", "share", "ocr", "screen", "all", "all-separate", "name", "type", "clipboard", "metadata"]
+    readonly property var hiddenItems: {
+        const v = theme.guiHide;
+        const want = (Array.isArray(v) ? v.map(String) : String(v || "").split(/[\s,+]+/)).map((e) => e.trim().toLowerCase()).filter((e) => e.length > 0);
+        for (const e of want) {
+            if (hideableItems.indexOf(e) === -1)
+                console.warn("HyprQuickFrame: [gui] hide: can't hide", e);
+        }
+        return want.filter((e) => hideableItems.indexOf(e) !== -1);
+    }
+    function shown(id) {
+        return hiddenItems.indexOf(id) === -1;
+    }
+    readonly property var modes: ["lens", "edit", "region", "window", "temp", "share", "ocr"].filter((m) => shown(m))
     // One-shot capture buttons shown in the ControlBar (after "window").
-    property var actions: ["screen", "allCombined", "allSeparate"]
+    readonly property var actions: [["screen", "screen"], ["allCombined", "all"], ["allSeparate", "all-separate"]].filter((a) => shown(a[1])).map((a) => a[0])
     // HQF_ACTION accepts one action or several separated by commas, "+" or
     // spaces, e.g. HQF_ACTION=edit,temp or HQF_ACTION="edit temp share".
     readonly property var envActions: String(Quickshell.env("HQF_ACTION") || "").toLowerCase().split(/[\s,+]+/).filter((a) => a.length > 0)
@@ -133,7 +148,8 @@ Scope {
     property string lastSavedBase: ""
     property string lastTimestamp: ""
     // Mirrors ControlBar.targetMenuWidth: 100px per expanded tab, 44px per action + 20px divider.
-    readonly property real targetMenuWidth: (modes.length - (editActive ? 1 : 0) - (tempActive ? 1 : 0) - (shareActive ? 1 : 0) - (lensActive ? 1 : 0) - (ocrActive ? 1 : 0)) * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
+    // Only tabs on the bar count: a hidden action may still be on from the command line
+    readonly property real targetMenuWidth: modes.filter((m) => !((m === "edit" && editActive) || (m === "temp" && tempActive) || (m === "share" && shareActive) || (m === "lens" && lensActive) || (m === "ocr" && ocrActive))).length * 100 +(actions.length > 0 ? actions.length * 44 + 20 : 0) + 8
     property var theme: themeObj
     property bool capturing: false
     property bool overlaysVisible: true
@@ -1248,7 +1264,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "Shift+L"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("lens")
                 onActivated: root.openEngines()
             }
 
@@ -1272,7 +1288,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "s"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("screen")
                 onActivated: {
                     let targetMon = overlay.modelData;
                     if (root.activeScreenName && root.activeScreenName !== targetMon.name) {
@@ -1290,13 +1306,13 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "a"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("all")
                 onActivated: root.captureAllCombined()
             }
 
             Shortcut {
                 sequence: "Shift+A"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("all-separate")
                 onActivated: root.captureAllSeparate()
             }
 
@@ -1314,7 +1330,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "k"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("share")
                 onActivated: {
                     root.shareActive = !root.shareActive;
                     if (root.shareActive && !connectivityProcess.running && root.connectivityStatus !== 0)
@@ -1325,37 +1341,37 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
 
             Shortcut {
                 sequence: "l"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("lens")
                 onActivated: root.lensActive = !root.lensActive
             }
 
             Shortcut {
                 sequence: "o"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("ocr")
                 onActivated: root.ocrActive = !root.ocrActive
             }
 
             Shortcut {
                 sequence: "f"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("type")
                 onActivated: root.openPicker()
             }
 
             Shortcut {
                 sequence: "c"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("clipboard")
                 onActivated: root.cycleClipboard()
             }
 
             Shortcut {
                 sequence: "m"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("metadata")
                 onActivated: root.toggleStrip()
             }
 
             Shortcut {
                 sequence: "n"
-                enabled: !root.capturing && !root.picking
+                enabled: !root.capturing && !root.picking && root.shown("name")
                 onActivated: root.toggleName()
             }
 
@@ -1616,6 +1632,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 anchors.bottomMargin: 12
 
                 FileTypeButton {
+                    visible: root.shown("name")
                     theme: overlay.themeRef
                     title: "Name"
                     label: root.randomName ? "Random" : "Date"
@@ -1625,12 +1642,14 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 }
 
                 FileTypeButton {
+                    visible: root.shown("type")
                     theme: overlay.themeRef
                     label: root.askFormat && !root.chosenFormat ? "Ask" : root.formatExt(root.saveFormat).toUpperCase()
                     onClicked: root.openPicker()
                 }
 
                 FileTypeButton {
+                    visible: root.shown("clipboard")
                     theme: overlay.themeRef
                     title: "Clipboard"
                     label: root.copyPath ? "Path" : root.copyNone ? "None" : "Image"
@@ -1640,6 +1659,7 @@ hqf_linger() { if [ -n "$hqf_shared_tmp" ]; then sleep 3; fi; }
                 }
 
                 FileTypeButton {
+                    visible: root.shown("metadata")
                     theme: overlay.themeRef
                     title: "Metadata"
                     label: root.stripMetadata ? "Strip" : "Keep"

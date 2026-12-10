@@ -72,6 +72,8 @@ Scope {
     readonly property bool saveRandomName: String(_get("saveRandomName", false)) === "true"
     // [search] engines: list of engine ids (see searchEngineList in shell.qml),
     // or one string separated by commas. Normalised in shell.qml.
+    // [gui] hide: list of GUI items to remove (see hideableItems in shell.qml)
+    readonly property var guiHide: source.guiHide !== undefined ? source.guiHide : []
     readonly property var searchEngines: source.searchEngines !== undefined ? source.searchEngines : ["google"]
     readonly property bool saveOptimise: String(_get("saveOptimise", true)) === "true"
 

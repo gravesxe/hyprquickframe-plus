@@ -21,6 +21,23 @@ freeze = true
 # Edit + Temp together always uses satty (see README)
 annotationTool = "satty"
 
+[gui]
+# Remove items you don't use from the overlay. Their keys go too; command-line
+# flags (--share, --lens, --screen, ...) still work. Region, Window, Edit and
+# Temp always stay. Any of:
+#   "lens"          Lens tab (image search; its Search pill and Shift+L too)
+#   "share"         Share tab (KDE Connect)
+#   "ocr"           Text tab (OCR)
+#   "screen"        This screen button
+#   "all"           All monitors, combined button
+#   "all-separate"  All monitors, separate button
+#   "name"          Name pill (date or random file name)
+#   "type"          Type pill (file type picker)
+#   "clipboard"     Clipboard pill
+#   "metadata"      Metadata pill
+# Example: hide = ["share", "ocr"]
+hide = []
+
 [bar]
 # Segmented control background
 background = "rgba(13, 17, 23, 0.75)"

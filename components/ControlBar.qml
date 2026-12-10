@@ -19,7 +19,8 @@ Rectangle {
     property real actionDividerSize: 20
     // Keep in sync with root.targetMenuWidth in shell.qml.
     readonly property real actionsWidth: actions.length > 0 ? actions.length * actionItemSize + actionDividerSize : 0
-    property real targetMenuWidth: (modes.length - (editActive ? 1 : 0) - (tempActive ? 1 : 0) - (shareActive ? 1 : 0) - (lensActive ? 1 : 0) - (ocrActive ? 1 : 0)) * tabItemSize + actionsWidth + 8
+    // Only tabs on the bar count ([gui] hide can remove some)
+    property real targetMenuWidth: modes.filter((m) => !isCollapsed(m)).length * tabItemSize + actionsWidth + 8
     readonly property var tabInfo: ({
         "region": {
             "icon": "󰒉",

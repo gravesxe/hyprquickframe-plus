@@ -325,6 +325,32 @@ annotationTool = "satty"
 freeze = true
 ```
 
+### Hiding buttons
+
+Remove what you don't use from the overlay, for example Share if you don't use KDE Connect:
+
+```toml
+[gui]
+hide = ["share", "ocr"]
+```
+
+| id | Removes |
+| --- | --- |
+| `lens` | the Lens tab, its Search pill and `Shift+L` |
+| `share` | the Share tab |
+| `ocr` | the Text (OCR) tab |
+| `screen` | the This screen button |
+| `all` | the All monitors, combined button |
+| `all-separate` | the All monitors, separate button |
+| `name` | the Name pill |
+| `type` | the Type pill |
+| `clipboard` | the Clipboard pill |
+| `metadata` | the Metadata pill |
+
+A hidden item's key goes too (`k` for Share, and so on). Region, Window, Edit and Temp can't be hidden. Command-line flags still work: `hyprquickframe-plus --share` shares even with Share hidden, and its pill shows next to the bar so you can still turn it off. A hidden pill's setting keeps its `config.toml` value, so `hide = ["metadata"]` with `stripMetadata = true` always strips.
+
+With Home Manager: `programs.hyprquickframe-plus.settings.gui.hide = [ "share" "ocr" ];`
+
 ### Freeze
 
 By default the overlay shows a still of each monitor, so a video, a game or a menu stays exactly as it was when you pressed the key while you choose the area. With `freeze = false` the screens stay live under the dim and the capture is whatever is on screen when you click. Use it if you want to pick an area while something keeps moving, then catch it at the right moment. This is a config setting only: there is no button or flag for it. It applies straight away, like the rest of `config.toml`.
